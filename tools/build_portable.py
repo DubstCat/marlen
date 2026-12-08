@@ -17,7 +17,7 @@ FILES = [
     "harness.py", "pyproject.toml", "README.md", "SAFETY.md",
     "Отчёт.docx", "Отчёт.pdf", "Карточка ВПО пустая.docx",
     "sidecar/index.mjs", "sidecar/package.json", "sidecar/package-lock.json",
-    "plugins/marlen/index.mjs", "tools/render_pdf.py",
+    "plugins/marlen/index.mjs", "tools/render_pdf.py", "tools/extract_inno_setup.py",
 ]
 TREES = ["src", "templates"]
 

@@ -62,6 +62,42 @@ class SampleCardTests(WorkspaceTestCase):
         self.assertGreaterEqual(len(card["evidence"]), 2)
         self.assertFalse(card["dynamic_runs"])
 
+    def test_deep_analysis_fields_and_command_map_reach_report_outputs(self):
+        case_dir = self.create_case("CASE-DEEP-CARD")
+        sample, _ = self.intake_fixture("CASE-DEEP-CARD")
+        static_dir = case_dir / "artifacts" / "static" / sample["sha256"]
+        static_dir.mkdir(parents=True, exist_ok=True)
+        write_json(static_dir / "deep-analysis.json", {
+            "unpacker": "synthetic Inno decoder",
+            "payload": "synthetic payload evidence",
+            "collection": "synthetic keylogger collection",
+            "network_signatures": "c2[.]example:443/",
+            "network": "synthetic WebSocket session",
+            "algorithm": "synthetic AES-CTR",
+            "key_material": "00112233",
+            "functions": {
+                "command_handler_count": 2,
+                "command_groups": {"files": ["FILES_FETCH", "FILES_UPLOAD"]},
+            },
+        })
+        result = generate_sample_card(
+            self.workspace,
+            "CASE-DEEP-CARD",
+            sample["sha256"],
+            verdict="malicious",
+            confidence="high",
+            generate_pdf=False,
+        )
+        markdown = (Path(result["output_dir"]) / "Карточка ВПО.md").read_text(encoding="utf-8")
+        self.assertIn("synthetic keylogger collection", markdown)
+        self.assertIn("c2[.]example:443/", markdown)
+        self.assertIn("FILES_FETCH, FILES_UPLOAD", markdown)
+        from docx import Document
+        document = Document(Path(result["output_dir"]) / "Карточка ВПО.docx")
+        self.assertIn("synthetic keylogger collection", document.tables[2].rows[6].cells[1].text)
+        self.assertIn("c2[.]example:443/", document.tables[4].rows[1].cells[1].text)
+        self.assertIn("synthetic AES-CTR", document.tables[5].rows[4].cells[1].text)
+
     def test_dynamic_emulation_is_included_in_card(self):
         case_dir = self.create_case("CASE-DYNAMIC-CARD")
         sample, _ = self.intake_fixture("CASE-DYNAMIC-CARD")

@@ -200,6 +200,42 @@ class ArchiveDerivedTestCase(unittest.TestCase):
         self.assertEqual(fallback["status"], "not_inno_or_unsupported")
         self.assertIn("not an Inno installer", fallback["error"])
 
+    def test_inno_python_fallback_runs_after_7z_rejection_with_bounds(self):
+        source = self.work / "setup.exe"
+        source.write_bytes(synthetic_pe(b"Inno Setup synthetic marker"))
+        member = member_record(source, source.name, "PE32 executable, Inno Setup")
+        script = self.root / "inno_extractor.py"
+        script.write_text("# synthetic trusted parser placeholder\n", encoding="utf-8")
+        commands = []
+
+        def fake_run(command, **kwargs):
+            commands.append((command, kwargs))
+            if command[0] == "/usr/bin/7z":
+                return subprocess.CompletedProcess(command, 1, stdout="", stderr="unsupported Inno framing")
+            if command[0] == "python3":
+                output_dir = Path(command[3])
+                output_dir.mkdir(parents=True, exist_ok=True)
+                (output_dir / "payload.exe").write_bytes(synthetic_pe(b"python fallback payload"))
+                return subprocess.CompletedProcess(command, 0, stdout="", stderr="")
+            if command[0] == "file":
+                return subprocess.CompletedProcess(command, 0, stdout="PE32 executable\n", stderr="")
+            self.fail(f"unexpected trusted tool invocation: {command}")
+
+        available = {"upx": None, "innoextract": None, "7z": "/usr/bin/7z"}
+        with patch.object(archive_runner, "INNO_EXTRACTOR", script), patch.object(archive_runner.sys, "executable", "python3"), patch.object(archive_runner.shutil, "which", side_effect=lambda name: available.get(name)), patch.object(archive_runner, "run", side_effect=fake_run):
+            exporter = self.exporter()
+            exporter.process([(source, member)])
+
+        self.assertEqual(next(record for record in exporter.records if record["kind"] == "inno-7z")["status"], "not_inno_or_unsupported")
+        fallback = next(record for record in exporter.records if record["kind"] == "inno-python" and record["status"] == "exported")
+        self.assertTrue(fallback["source_path"].endswith("!payload.exe"))
+        command, kwargs = next((command, kwargs) for command, kwargs in commands if command[0] == "python3")
+        self.assertEqual(command[1:3], [str(script), str(source)])
+        self.assertEqual(command[4], "--extract-payloads")
+        self.assertEqual(kwargs["max_output_bytes"], archive_runner.MAX_INNO_TOTAL_BYTES)
+        self.assertEqual(kwargs["max_output_files"], archive_runner.MAX_INNO_FILES)
+        self.assertEqual(kwargs["max_output_file_bytes"], archive_runner.MAX_INNO_FILE_BYTES)
+
     def test_innoextract_is_preferred_when_installed(self):
         source = self.work / "setup.exe"
         # The dedicated parser is attempted even without a reliable marker;
