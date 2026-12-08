@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "malware-re-harness"
+version = "0.3.0"
+description = "Case management, static/dynamic analysis and local web UI for malware reverse engineering"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.optional-dependencies]
+pe = ["pefile>=2023.2.7"]
+remnux = ["paramiko>=3.4"]
+report = ["reportlab>=3.6", "PyMuPDF>=1.24"]
+docx = ["python-docx>=1.0"]
+dev = []
+
+[project.scripts]
+malre = "malware_harness.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+"malware_harness.assets" = ["*.py"]
+"malware_harness.assets.web" = ["*.html", "*.js", "*.css"]

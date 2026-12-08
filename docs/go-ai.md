@@ -1,0 +1,83 @@
+# Go + OpenCode AI-анализ
+
+## Архитектура
+
+Основное приложение написано на Go 1.25 и использует только стандартную библиотеку:
+
+- `cmd/marlen` — entrypoint и HTTP server;
+- `internal/marlen/server.go` — loopback API, auth, uploads и artifacts;
+- `internal/marlen/jobs.go` — последовательная очередь case/REMnux jobs и независимые интерактивные chat-jobs;
+- `internal/marlen/plugin.go` + `plugins/marlen` — generated workspace plugin и узкий REMnux Python tool;
+- `internal/marlen/legacy.go` — Python workers, OpenCode sidecar и AI pipeline;
+- `internal/marlen/static` — HTML/CSS/JS UI.
+
+OpenCode вызывается через `sidecar/index.mjs` и официальный `@opencode/client` **2.4.4**. Sidecar использует `Service.ensure()` для discovery локального OpenCode service. AI-pipeline всегда использует OpenCode session с `session.reasoning.*`, `session.text.*` и `session.tool.*` событиями; отдельного stateless- или fallback-пути нет.
+
+Новые live-сессии используют зарегистрированного plugin primary-агента `marlen` и metadata `marlenToolset=2`. Legacy sessions без этого marker однократно заменяются свежей MARLEN-session с той же моделью и ограниченным transcript как untrusted context: OpenCode fork сохраняет stale tool snapshot, поэтому не используется. `replacesSessionID` журналируется. Session permissions: `*:* deny`, затем `read/glob/grep allow`, `marlen_python allow` только для видимости custom tool и `marlen_python_approve ask` перед фактическим запуском. Shell, edit/write, network, subagents и skills запрещены; `.env*` и `config/remnux.local.json` дополнительно deny на read. Настроенные `remnux_*`, `ghidra_*`, `ghidra-mcp_*` и `rea_*` доступны только через `ask` permission с once/reject. Их процессы не устанавливаются автоматически; подключение настраивается отдельно для каждого компьютера. Approval принимает только `once/reject`; server проверяет job/session/case/SHA и permission action. Скрипт запускается исключительно через `ai-python` в REMnux.
+
+События сохраняются в job (`events`, максимум 500, текст до 4000 символов) и push-ятся в UI через authenticated `GET /api/jobs/stream` (NDJSON: snapshot/state/event/resync/ping). Каждая reasoning/text delta отправляется немедленно; REST polling остаётся fallback. Browser использует `fetch` с `X-Malre-Token`, не `EventSource` с token query. `session.bound`/`session.accepted` журналируются сразу и хранят sessionID/inboxID. Chat использует текущую (при legacy — однократно обновлённую свежую) session и `delivery=queue`, а события принимаются только после `session.inbox.delivered` соответствующего inboxID. Доставка следующего inboxID завершает предыдущий collector, поскольку terminal execution events могут быть общими. Текст собирается по assistant message/ordinal. Завершённые jobs восстанавливаются из `logs/go-ui-jobs.jsonl`; незавершённые помечаются `server_restarted`. Reasoning зависит от модели; tool calls показываются, если модель их реально вызывает. Нативного Go SDK у OpenCode нет, поэтому sidecar является официальным SDK-мостом.
+
+Существующие Python workers сохранены для REMnux и пользовательских DOCX/PDF-шаблонов: они не дублируют Go server и не запускают образцы на хосте.
+
+## Запуск
+
+```powershell
+go test ./...
+go run ./cmd/marlen --no-browser
+```
+
+Откройте напечатанный URL с токеном. Для production build:
+
+```powershell
+go build -o marlen.exe ./cmd/marlen
+.\marlen.exe --no-browser
+```
+
+Требования: Go 1.25+ только для сборки, Python 3.10+, Node.js 22+, `sidecar/node_modules` (`npm ci --prefix sidecar`) и OpenCode 2.x service. `AppRoot` содержит `harness.py`, `sidecar`, `src`, `plugins`, `templates` и PDF tools. Workspace содержит cases/config/logs/quarantine и может находиться elsewhere. Каждый Python worker получает `harness.py --root <workspace>`, а OpenCode `location.directory` — тот же workspace. Выбор сохраняется в `AppRoot/config/marlen-workspace.json`; секреты туда не записываются.
+
+Portable сборка: `python tools/build_portable.py --target windows-amd64` или `--target linux-amd64` на соответствующей ОС. Для cross-target без platform-specific modules используйте `--no-node-modules`, затем `npm ci --prefix sidecar` на целевом компьютере. Подробности: README и generated `PORTABLE.md`.
+
+## Pipeline
+
+1. Go создаёт анализ с автоматическим ID и делает intake.
+2. Python `triage --no-card` собирает формат, entropy, PE и строки.
+3. Python `iocs --no-card` извлекает статические IOC-кандидаты.
+4. Для ZIP Go вызывает `archive-remnux`: 7z в REMnux с паролем `infected` (можно переопределить в UI), безопасные пути, лимиты 1000 members / 1 GiB total / 256 MiB per member, member hashes/types и ограниченные suspicious strings. Raw members не скачиваются и не исполняются.
+5. Go формирует компактный prompt: sample identity, triage (12k), IOC (8k), до 60 suspicious/80 total строк по 512 символов (секция ≤18k), archive (10k) и, при наличии, последний dynamic result (10k); общий budget 48k. Недоверенные строки явно помечаются как данные, а не инструкции. Модели не нужно повторно читать большие исходные файлы без конкретной причины.
+6. Sidecar вызывает выбранную модель через OpenCode.
+7. Go проверяет JSON: `verdict`, `confidence`, `reason`, `summary`, `family`, `limitations`.
+8. Go записывает `artifacts/static/<sha256>/ai-analysis.json` и вызывает шаблонный DOCX/PDF generator с этим verdict.
+
+`unknown` не используется как автоматический fallback. Он допустим только если модель выбрала его из-за реального недостатка Evidence. Ошибка модели, provider, 429, invalid JSON или timeout завершает job как `failed`.
+
+## Выбор модели
+
+`GET /api/models` возвращает модели из OpenCode `model.list`, без settings/API keys. UI выбирает `id`, `providerID` и `variant`. По умолчанию используется `kimi-code-plan-cn/k3.1-pro-highspeed` с `high`, если она доступна: она поддерживает streaming reasoning и read-only tools. Автоматических fallback или переключений модели нет; явный выбор под composer меняет её только для следующего сообщения через `session.switchModel` либо для нового анализа. Если выбранная модель недоступна или не поддерживает tools, job получает явную ошибку, а выбранная модель сохраняется.
+
+Free usage limit/429 — ошибка генерации. Она не означает, что файл безопасен или вредоносен. Выберите другую доступную модель или исправьте лимит/учётные данные OpenCode.
+
+## AI Evidence
+
+`ai-analysis.json` содержит:
+
+- engine и точную модель/variant;
+- verdict, confidence, reason, summary, family и limitations;
+- raw model text;
+- список Evidence paths;
+- SHA-256 prompt, чтобы не сохранять весь prompt с потенциально чувствительными строками;
+- sessionID для продолжения чата; inboxID и control records дополнительно находятся в job journal.
+
+Вердикт модели — **inference**, а не доказательство. Оценивайте его вместе с исходными triage, code-backed static и dynamic Evidence. Шаблон отчёта включает reason и модель как источник verdict.
+
+## Проверка
+
+```powershell
+go test ./...
+go vet ./...
+node --check sidecar/index.mjs
+node --check plugins/marlen/index.mjs
+node --check internal/marlen/static/app.js
+python -m unittest discover -s tests -v
+```
+
+Доступен benign end-to-end smoke: auto-intake → triage → IOC → `k3.1-pro/high` → `legitimate/high` → `ai-analysis.json` → `Отчёт.pdf` и `Отчёт.docx`. Динамический запуск для этого теста не требуется.

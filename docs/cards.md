@@ -1,0 +1,51 @@
+# Карточки образцов
+
+Карточка создаётся после `triage`, `iocs`, `dynamic-remnux` и вручную командой `card`. Путь:
+
+```text
+cases/<CASE>/report/<sha256>/
+```
+
+Форматы: JSON для машинной обработки, Markdown для редактирования/просмотра, PDF и DOCX с кириллицей. Существующий корневой `Отчёт.pdf` и ручной `report/report.md` не перезаписываются.
+
+Используются пользовательские шаблоны из workspace:
+
+- `legitimate` и `unknown`: `Отчёт.docx` и `Отчёт.pdf` — одна таблица из пяти строк: аналитик/дата, файл, MD5, SHA-256 и вердикт. PDF заполняется непосредственно в исходной таблице через PyMuPDF, сохраняя оформление.
+- `suspicious` и `malicious`: `Карточка ВПО пустая.docx` — общая информация, вредоносная активность, файловая система, сетевая активность и защита от анализа. PDF создаётся в landscape с теми же шестью таблицами/разделами.
+
+Если шаблон отсутствует в другом workspace, используется резервный встроенный генератор. Шаблоны не изменяются: каждый отчёт создаётся как новый файл. DOCX создаётся через `python-docx` (опция `docx`), PDF — ReportLab/PyMuPDF (опция `report`).
+
+## Имя и verdict
+
+| Verdict | Имя PDF | Смысл |
+|---|---|---|
+| `malicious` | `Карточка ВПО.pdf` / `.docx` | Аналитик задал вредоносную классификацию |
+| `suspicious` | `Карточка ВПО.pdf` / `.docx` | Подозрительный/потенциально вредоносный, не окончательная атрибуция |
+| `legitimate` | `Отчёт.pdf` / `.docx` | Аналитик задал легитимную классификацию |
+| `unknown` | `Отчёт.pdf` / `.docx` | Нейтральный отчёт; **не утверждение о легитимности** |
+
+Пример:
+
+```powershell
+python harness.py card CASE-001 <sha256> `
+  --verdict malicious --confidence high `
+  --analyst "Имя" `
+  --verdict-notes "Конкретные наблюдения и ссылки на run-id/Evidence"
+```
+
+Допустимая уверенность: `low`, `medium`, `high`. Если verdict не передан, используется сохранённый в `case.json`, иначе `unknown/low`. Harness не присваивает вредоносный verdict автоматически по entropy, строкам, имени файла, exit code или одной сигнатуре. При AI pipeline verdict задаёт выбранная модель OpenCode с reason/limitations и сохраняется в `ai-analysis.json`; это inference, а не автоматическая атрибуция. При ошибке модели job завершается ошибкой вместо подмены verdict на `unknown`.
+
+## Содержимое
+
+- SHA-256/SHA-1/MD5, размер, исходное имя и case ID;
+- verdict, confidence, аналитик и обоснование;
+- статический тип, entropy, PE, секции, ограниченные imports/string coverage;
+- dynamic run-id, backend, runtime, exit и isolation status;
+- Speakeasy entry points, число API calls и первые 100 API names — как эмуляция, а не native Windows;
+- до 20 IOC-кандидатов medium/high confidence в defanged виде; low-confidence шум из сжатых данных в отчёт не включается;
+- состав ZIP, размеры/SHA-256/type членов и конкретные indicators;
+- Evidence index с путями, SHA-256 и размерами.
+
+Отчёт содержит только предметные наблюдения по файлу. Разделы ограничений, следующих шагов и пустого dynamic analysis не выводятся. AI `reason` сохраняется в `verdict_notes`; summary/limitations остаются только в исходном `ai-analysis.json` и не дублируются в PDF/DOCX/MD.
+
+Если verdict меняется, создаётся файл с соответствующим новым именем; предыдущий автоматический отчёт не удаляется автоматически, чтобы не уничтожить историю/работу аналитика. Актуальные пути находятся в `case.json -> samples[].analyses.sample_card.paths` и в событии `sample_card_generated`.

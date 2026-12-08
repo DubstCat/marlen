@@ -1,0 +1,9 @@
+{
+  "name": "marlen-opencode-sidecar",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@opencode/client": "2.4.4"
+  }
+}

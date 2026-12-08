@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "run_id": "",
+  "case_id": "",
+  "sample_sha256": "",
+  "started_utc": "",
+  "finished_utc": "",
+  "operator": "",
+  "hypothesis": "",
+  "approved_scope": "",
+  "vm": {
+    "name": "",
+    "os": "",
+    "clean_snapshot": "",
+    "network_mode": "isolated",
+    "shared_folders": false,
+    "clipboard": false,
+    "internet_access": false
+  },
+  "monitoring": [],
+  "actions": [],
+  "stop_criteria": "",
+  "evidence": [],
+  "coverage_limitations": [],
+  "notes": ""
+}

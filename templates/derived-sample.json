@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "created_utc": "",
+  "path": "",
+  "sha256": "",
+  "size": 0,
+  "parent_sha256": "",
+  "operation": "",
+  "tool_and_version": "",
+  "command": [],
+  "notes": "",
+  "limitations": "Производный артефакт не заменяет исходный образец."
+}

@@ -1,0 +1,68 @@
+# Case data and incoming samples are local-only by default.
+cases/*
+!cases/README.md
+quarantine/*
+!quarantine/README.md
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+*.egg-info/
+build/
+dist/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Secrets and local configuration
+.env
+.env.*
+*.pem
+*.key
+*.pfx
+config/*.local.json
+config/marlen-workspace.json
+config/remnux-run.lock
+config/remnux-preflight.json
+config/remnux_known_hosts
+logs/
+.opencode/plugins/marlen/
+.opencode/plugins/llm-guard.ts
+.opencode/scripts/
+/marlen.exe~
+/Карточка ВПО - *
+
+# Samples and bulky analysis products, wherever they appear
+*.exe
+*.dll
+*.sys
+*.scr
+*.com
+*.msi
+*.msp
+*.apk
+*.ipa
+*.jar
+*.bin
+*.dat
+*.dmp
+*.dump
+*.vmem
+*.raw
+*.pcap
+*.pcapng
+*.zip
+*.7z
+*.rar
+
+# Keep OpenCode's own ignore policy; ignore installed dependencies here too.
+.opencode/node_modules/
+sidecar/node_modules/
+/marlen
+/marlen.exe

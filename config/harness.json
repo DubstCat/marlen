@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "cases_dir": "cases",
+  "quarantine_dir": "quarantine",
+  "analysis": {
+    "min_string_length": 4,
+    "max_strings": 50000,
+    "max_string_chars": 4096,
+    "max_file_mib": 256,
+    "tool_timeout_seconds": 300
+  },
+  "tools": {
+    "capa": "capa",
+    "floss": "floss",
+    "yara": "yara",
+    "diec": "diec",
+    "seven_zip": "7z",
+    "tshark": "tshark"
+  },
+  "safety": {
+    "allow_sample_execution": false,
+    "allow_ioc_network_access": false,
+    "external_tools_execute_sample": false,
+    "allow_remnux_sample_execution": true
+  },
+  "remnux": {
+    "host": "127.0.0.1",
+    "port": 2222,
+    "username": "remnux",
+    "password_env": "MALRE_REMNUX_PASSWORD",
+    "known_hosts": "config/remnux_known_hosts",
+    "vm_name": "remnux-noble-amd64-virtualbox",
+    "vboxmanage": "C:\\Program Files\\Oracle\\VirtualBox\\VBoxManage.exe",
+    "auto_start_vm": true,
+    "ssh_wait_seconds": 900,
+    "upload_max_file_mib": 256,
+    "download_max_file_mib": 512,
+    "download_max_total_mib": 2048
+  }
+}

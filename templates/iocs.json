@@ -1,0 +1,6 @@
+{
+  "schema_version": 1,
+  "status": "curated",
+  "notice": "Только проверенные аналитиком индикаторы. observation_type различает static_artifact и observed_behavior.",
+  "iocs": []
+}
