@@ -80,6 +80,20 @@ class SampleCardTests(WorkspaceTestCase):
                 "command_groups": {"files": ["FILES_FETCH", "FILES_UPLOAD"]},
             },
         })
+        write_json(static_dir / "recursive-summary.json", {
+            "status": "completed",
+            "node_count": 1,
+            "edge_count": 0,
+            "nodes": [{
+                "name": "synthetic.js",
+                "sha256": "d" * 64,
+                "size": 42,
+                "status": "analyzed",
+                "file_type": {"kind": "javascript"},
+                "analysis": {"feature_counts": {"dynamic_code_execution": 1}},
+            }],
+            "unpack_required": [],
+        })
         result = generate_sample_card(
             self.workspace,
             "CASE-DEEP-CARD",
@@ -92,11 +106,15 @@ class SampleCardTests(WorkspaceTestCase):
         self.assertIn("synthetic keylogger collection", markdown)
         self.assertIn("c2[.]example:443/", markdown)
         self.assertIn("FILES_FETCH, FILES_UPLOAD", markdown)
+        self.assertIn("## Рекурсивный статический анализ", markdown)
+        self.assertIn("synthetic.js", markdown)
+        self.assertIn("dynamic_code_execution", markdown)
         from docx import Document
         document = Document(Path(result["output_dir"]) / "Карточка ВПО.docx")
         self.assertIn("synthetic keylogger collection", document.tables[2].rows[6].cells[1].text)
         self.assertIn("c2[.]example:443/", document.tables[4].rows[1].cells[1].text)
         self.assertIn("synthetic AES-CTR", document.tables[5].rows[4].cells[1].text)
+        self.assertIn("synthetic.js", document.tables[2].rows[1].cells[1].text)
 
     def test_dynamic_emulation_is_included_in_card(self):
         case_dir = self.create_case("CASE-DYNAMIC-CARD")

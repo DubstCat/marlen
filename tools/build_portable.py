@@ -14,7 +14,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 TARGETS = {"windows-amd64": ("windows", "amd64", "marlen.exe"), "linux-amd64": ("linux", "amd64", "marlen")}
 FILES = [
-    "harness.py", "pyproject.toml", "README.md", "SAFETY.md",
+    "harness.py", "pyproject.toml", "README.md", "SAFETY.md", "config/unpack-strategies.json",
     "Отчёт.docx", "Отчёт.pdf", "Карточка ВПО пустая.docx",
     "sidecar/index.mjs", "sidecar/package.json", "sidecar/package-lock.json",
     "plugins/marlen/index.mjs", "tools/render_pdf.py", "tools/extract_inno_setup.py",

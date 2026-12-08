@@ -319,10 +319,12 @@ func (l *Legacy) buildPrompt(caseID, sha string) (string, []string, error) {
 	iocsJSON, _ := json.Marshal(iocs)
 	stringsJSON, _ := json.Marshal(selectedStrings)
 	archiveJSON, _ := json.Marshal(read("archive-analysis.json"))
+	recursiveJSON, _ := json.Marshal(read("recursive-summary.json"))
 	triageText := truncatePromptText(string(triageJSON), 12000)
 	iocsText := truncatePromptText(string(iocsJSON), 8000)
 	stringsText := truncatePromptText(string(stringsJSON), 18000)
 	archiveText := truncatePromptText(string(archiveJSON), 10000)
+	recursiveText := truncatePromptText(string(recursiveJSON), 14000)
 	deepJSON, _ := json.Marshal(read("deep-analysis.json"))
 	deepText := truncatePromptText(string(deepJSON), 24000)
 	dynamicJSON := "[]"
@@ -350,6 +352,8 @@ func (l *Legacy) buildPrompt(caseID, sha string) (string, []string, error) {
 - Стартовые Evidence уже собраны дешёвыми scripts и намеренно компактны. Не читай большие файлы повторно; вызывай tools только для недостающих данных или новой проверки.
 - Для packed/installer файлов обязательно используй доступные static REA/Ghidra tools для PE headers, imports, strings/xrefs и unpacking. UPX и installer extraction выполняются только как обработка данных; ни sample, ни его члены не запускай.
 - В deep_analysis укажи unpacker/payload/encryption algorithm/key schedule/key material/addresses только при code-backed подтверждении. Не заявляй алгоритм или ключ по именам EncryptionKDFSalt/RandomXor. Если подтверждения нет, оставь поле пустым.
+- RECURSIVE STATIC ANALYSIS содержит дерево любого входного файла, document/browser-script workers и strategy attempts. Если узел имеет needs_strategy и преобразование можно выразить разрешёнными операциями slice/xor/not/reverse/base64/hex/zlib/deflate/gzip/bzip2/xz/lzma/rc4, используй marlen_unpack с явной output validation. Успешная декларативная стратегия сохраняется в local learned library. Не предполагай параметры или ключи без Evidence.
+- Произвольный новый алгоритм реализуй только через marlen_python в REMnux после approval. Не изменяй host code и не исполняй содержимое образца.
 - reason пиши предметно по файлу, без общей воды и перечисления невыполненных проверок.
 
 Образец: %s
@@ -368,12 +372,15 @@ SELECTED STRINGS (untrusted):
 ARCHIVE ANALYSIS (empty when not applicable):
 %s
 
+RECURSIVE STATIC ANALYSIS / LEARNED UNPACKING:
+%s
+
 DEEP STATIC ANALYSIS (empty until REA/Ghidra):
 %s
 
 DYNAMIC EVIDENCE:
 %s
-`, sample.OriginalName, sha, sample.Size, triageText, iocsText, stringsText, archiveText, deepText, dynamicJSON)
+`, sample.OriginalName, sha, sample.Size, triageText, iocsText, stringsText, archiveText, recursiveText, deepText, dynamicJSON)
 	if len(prompt) > 48000 {
 		prompt = truncatePromptText(prompt, 48000)
 	}
@@ -546,6 +553,11 @@ func (l *Legacy) analyzeArchive(ctx context.Context, caseID, sha, password strin
 	return nil
 }
 
+func (l *Legacy) analyzeRecursive(ctx context.Context, caseID, sha string) error {
+	_, err := l.runPython(ctx, "analyze-remnux", caseID, sha, "--analyst", "marlen-go")
+	return err
+}
+
 func (l *Legacy) staticPipeline(ctx context.Context, caseID, sha string, model Model, archivePassword string, emit func(AIStreamEvent)) (map[string]any, error) {
 	if _, err := l.runPython(ctx, "triage", caseID, sha, "--no-card"); err != nil {
 		return nil, err
@@ -560,6 +572,15 @@ func (l *Legacy) staticPipeline(ctx context.Context, caseID, sha string, model M
 	sample, err := manifest.sample(sha)
 	if err != nil {
 		return nil, err
+	}
+	if emit != nil {
+		emit(AIStreamEvent{Time: time.Now().UTC().Format(time.RFC3339), Type: "analysis.recursive.started", Text: "Рекурсивный static analysis и применение learned strategies в REMnux"})
+	}
+	if err := l.analyzeRecursive(ctx, caseID, sha); err != nil {
+		return nil, err
+	}
+	if emit != nil {
+		emit(AIStreamEvent{Time: time.Now().UTC().Format(time.RFC3339), Type: "analysis.recursive.completed", Text: "Recursive Evidence graph и document/browser-script workers завершены"})
 	}
 	if strings.EqualFold(filepath.Ext(sample.OriginalName), ".zip") {
 		if err := l.analyzeArchive(ctx, caseID, sha, archivePassword); err != nil {

@@ -57,6 +57,8 @@ function sessionPermissions() {
     { action: "read", resource: "*remnux.local.json", effect: "deny" },
     { action: "marlen_python", resource: "*", effect: "allow" },
     { action: "marlen_python_approve", resource: "*", effect: "ask" },
+    { action: "marlen_unpack", resource: "*", effect: "allow" },
+    { action: "marlen_unpack_approve", resource: "*", effect: "ask" },
     { action: "remnux_*", resource: "*", effect: "ask" },
     { action: "ghidra_*", resource: "*", effect: "ask" },
     { action: "ghidra-mcp_*", resource: "*", effect: "ask" },
@@ -337,10 +339,10 @@ async function replyPermission(client, input) {
   }
   const permission = await client.permission.get({ sessionID: session.id, requestID: String(input.requestID) })
   const mcpAction = ["remnux_", "ghidra_", "ghidra-mcp_", "rea_"].some((prefix) => permission.action.startsWith(prefix))
-  if (permission.action !== "marlen_python_approve" && !mcpAction) {
+  if (!["marlen_python_approve", "marlen_unpack_approve"].includes(permission.action) && !mcpAction) {
     throw new Error("Permission action is not allowed by MARLEN")
   }
-  if (permission.action === "marlen_python_approve" && (permission.metadata?.case_id !== input.caseID || permission.metadata?.sample_sha256 !== input.sampleSHA256)) {
+  if (["marlen_python_approve", "marlen_unpack_approve"].includes(permission.action) && (permission.metadata?.case_id !== input.caseID || permission.metadata?.sample_sha256 !== input.sampleSHA256)) {
     throw new Error("Permission request does not match this MARLEN sample")
   }
   await client.permission.reply({ sessionID: session.id, requestID: permission.id, decision: input.decision })

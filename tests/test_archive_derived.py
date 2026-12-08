@@ -380,6 +380,31 @@ class ArchiveDownloadTests(unittest.TestCase):
         self.assertEqual(result["download_budget"]["max_total_mib"], 512)
         self.assertGreaterEqual(result["download_budget"]["downloaded_bytes"], remote_size)
         self.assertFalse(any(item["name"] == "derived/derived-000001.bin" for item in result["download_skipped"]))
+    def test_custom_recursive_derived_root_is_run_scoped(self):
+        run_id = "20261208T000000000000Z"
+        remote_run = PurePosixPath("/var/tmp/malre-runs") / run_id
+        remote_artifacts = remote_run / "artifacts"
+        derived_data = synthetic_pe(b"run scoped recursive fixture")
+        digest = hashlib.sha256(derived_data).hexdigest()
+        remote_result = {
+            "status": "completed",
+            "derived_members": [{
+                "source_path": "member", "source_sha256": "b" * 64,
+                "output_path": "derived/derived-000001.bin", "kind": "recursive_derived",
+                "sha256": digest, "size": len(derived_data), "status": "exported",
+            }],
+            "artifacts": [],
+        }
+        sftp = FakeSFTP(remote_artifacts, (json.dumps(remote_result) + "\n").encode(), derived_data, len(derived_data))
+        case_dir = self.root / "case"
+        output_dir = case_dir / "recursive" / run_id
+        custom_root = output_dir / "derived"
+        result = _download_archive_run(FakeConnection(sftp), remote_run, output_dir, case_dir, custom_root)
+        self.assertTrue((custom_root / "derived-000001.bin").is_file())
+        self.assertFalse((output_dir.parent / "derived" / "derived-000001.bin").exists())
+        self.assertTrue(result["derived_members"][0]["downloaded"])
+        self.assertIn(run_id, result["derived_members"][0]["local_path"])
+
     def test_derived_download_uses_short_path_for_windows(self):
         calls = []
 
