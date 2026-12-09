@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
-  <title>MARLEN // Analysis Harness</title>
+  <title>MARLEN — анализ файлов</title>
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
@@ -13,68 +13,49 @@
     <aside class="sidebar">
       <div class="brand">
         <div class="brand-mark">M</div>
-        <div><strong>MARLEN</strong><span>ANALYSIS HARNESS</span></div>
+        <div><strong>MARLEN</strong><span>анализ файлов</span></div>
       </div>
       <nav class="main-nav" aria-label="Основная навигация">
-        <button class="nav-item active" data-route="dashboard"><span class="nav-icon">⌂</span>Обзор</button>
-        <button class="nav-item" data-route="analysis" data-analysis-drop><span class="nav-icon">▤</span>Анализ</button>
+        <button class="nav-item active" data-route="analysis" data-analysis-home><span class="nav-icon">▤</span>Анализы</button>
         <button class="nav-item" data-route="samples"><span class="nav-icon">⬡</span>Образцы</button>
-        <button class="nav-item" data-route="sandbox"><span class="nav-icon">◇</span>Sandbox</button>
+        <button class="nav-item" data-route="sandbox"><span class="nav-icon">◇</span>Песочница</button>
       </nav>
       <div class="sidebar-footer">
-        <div class="mini-label">WORKSPACE</div>
-        <button class="workspace-path workspace-button" data-action="workspace" title="Сменить workspace"><span id="workspace-path">Загрузка…</span><span>Выбрать папку →</span></button>
-        <div class="sidebar-version">LOCAL UI <span id="ui-version">—</span></div>
+        <div class="mini-label">Папка проекта</div>
+        <button class="workspace-path workspace-button" data-action="workspace" title="Сменить папку проекта"><span id="workspace-path">Загрузка…</span><span>Сменить →</span></button>
+        <div class="sidebar-version">Версия <span id="ui-version">—</span></div>
       </div>
     </aside>
 
     <main class="main-area">
       <header class="topbar">
         <div>
-          <div id="page-eyebrow" class="eyebrow">CONTROL CENTER</div>
-          <h1 id="page-title">Обзор</h1>
-          <p id="page-subtitle" class="page-subtitle">Состояние harness и последние исследования</p>
+          <h1 id="page-title">Анализы</h1>
+          <p id="page-subtitle" class="page-subtitle">Загрузите файл — анализ начнётся автоматически</p>
         </div>
-        <div class="topbar-actions">
-          <button class="icon-button" data-action="refresh" title="Обновить" aria-label="Обновить">↻</button>
-        </div>
+        <button class="icon-button" data-action="refresh" title="Обновить" aria-label="Обновить">↻</button>
       </header>
 
       <div class="content-wrap">
-        <section id="route-dashboard" class="route-section">
-          <div class="dashboard-intro">
-            <div><h2>Анализ файлов без лишних шагов</h2><p>Загрузите образец — базовый и статический анализ начнутся автоматически.</p></div>
-            <button class="button primary" data-route="analysis">Загрузить файл</button>
+        <section id="route-analysis" class="route-section">
+          <div id="analysis-create-zone" class="upload-zone create-analysis-zone" data-analysis-drop tabindex="0" role="button">
+            <span class="upload-icon" aria-hidden="true">⇪</span>
+            <strong>Перетащите файл для анализа</strong>
+            <span>Или нажмите, чтобы выбрать файл. Первичная проверка начнётся сразу.</span>
+            <span class="button primary upload-button">Выбрать файл</span>
+            <small id="analysis-upload-progress"></small>
+            <input id="analysis-file" type="file" hidden>
           </div>
-
-          <div class="metric-grid">
-            <article class="metric-card"><div class="metric-icon cyan">▤</div><div><span>Анализы</span><strong id="metric-cases">—</strong><small>локальные исследования</small></div></article>
-            <article class="metric-card"><div class="metric-icon violet">⬡</div><div><span>Образцы</span><strong id="metric-samples">—</strong></div></article>
-            <article class="metric-card"><div class="metric-icon green">◇</div><div><span>Динамический анализ</span><strong id="metric-runs">—</strong><small>только внутри Sandbox</small></div></article>
+          <div id="analysis-list-header" class="list-toolbar">
+            <div><h2>Мои анализы</h2><p id="analysis-summary">—</p></div>
           </div>
-
-          <div class="dashboard-grid">
-            <article class="panel span-two">
-              <div class="panel-header"><div><h3>Последние анализы</h3><p>Продолжите исследование</p></div><button class="text-button" data-route="analysis">Все анализы →</button></div>
-              <div id="dashboard-cases" class="table-wrap"></div>
-            </article>
-            <article class="panel">
-              <div class="panel-header"><div><h3>Классификация</h3><p>Verdict по образцам</p></div></div>
-              <div id="verdict-chart" class="verdict-chart"></div>
-            </article>
-          </div>
-        </section>
-
-        <section id="route-analysis" class="route-section" hidden>
-          <div class="section-toolbar"><div><h2>Анализ образцов</h2><p>Отпустите файл — ID создастся автоматически, а название будет взято из файла</p></div><div class="archive-password-picker"><label for="archive-password">Пароль ZIP</label><input id="archive-password" type="password" value="infected" aria-label="Пароль ZIP" title="Пароль ZIP"></div><button class="button primary" data-action="new-case">+ Новый анализ</button></div>
-          <div id="analysis-create-zone" class="upload-zone create-analysis-zone" data-analysis-drop tabindex="0" role="button"><strong>Перетащите файл для начала анализа</strong><span>Базовый triage, статический и AI-анализ начнутся автоматически</span><small id="analysis-upload-progress"></small><input id="analysis-file" type="file" hidden></div>
           <div id="analysis-tracker"></div>
           <div id="cases-list" class="cases-grid"></div>
         </section>
 
         <section id="route-samples" class="route-section" hidden>
-          <div class="section-toolbar"><div><h2>Образцы и отчёты</h2><p>Библиотека файлов из папки workspace</p></div><div id="library-stats" class="library-stats"></div></div>
-          <div class="library-toolbar"><input id="library-search" type="search" placeholder="Поиск по имени, SHA-256 или анализу" aria-label="Поиск образцов"><select id="library-filter" aria-label="Фильтр образцов"><option value="all">Все образцы</option><option value="report">С PDF-отчётом</option><option value="dynamic">С динамическим анализом</option><option value="malicious">Malicious</option><option value="suspicious">Suspicious</option><option value="legitimate">Legitimate</option></select></div>
+          <div class="section-toolbar"><div><h2>Образцы</h2><p>Все файлы и готовые отчёты в одном месте</p></div><div id="library-stats" class="library-stats"></div></div>
+          <div class="library-toolbar"><input id="library-search" type="search" placeholder="Поиск по имени, SHA-256 или анализу" aria-label="Поиск образцов"><select id="library-filter" aria-label="Фильтр образцов"><option value="all">Все образцы</option><option value="report">С отчётом</option><option value="dynamic">С запуском в песочнице</option><option value="malicious">Вредоносные</option><option value="suspicious">Подозрительные</option><option value="legitimate">Легитимные</option></select></div>
           <div id="samples-library" class="library-grid"></div>
         </section>
 
@@ -83,7 +64,7 @@
         </section>
 
         <section id="route-sandbox" class="route-section" hidden>
-          <div class="section-toolbar"><div><h2>Sandbox</h2><p>Состояние изолированной среды и динамического анализа</p></div><div class="button-row"><button class="button ghost" data-action="remnux-check">Проверить</button><button class="button primary" data-action="remnux-prepare">Подготовить Sandbox</button></div></div>
+          <div class="section-toolbar"><div><h2>Песочница</h2><p>Файлы запускаются только внутри изолированной VM</p></div><div class="button-row"><button class="button ghost" data-action="remnux-check">Проверить</button><button class="button primary" data-action="remnux-prepare">Подготовить</button></div></div>
           <div id="remnux-overview"></div>
         </section>
       </div>
@@ -92,99 +73,72 @@
 
   <dialog id="auth-dialog" class="modal small-modal">
     <form id="auth-form" class="modal-body">
-      <div class="modal-icon">⌘</div><h2>Доступ к локальной панели</h2>
-      <p>Вставьте токен из URL, который вывела команда <code>python harness.py ui</code>.</p>
-      <label>Access token<input id="auth-token" type="password" autocomplete="off" required></label>
-      <button class="button primary full" type="submit">Открыть harness</button>
-    </form>
-  </dialog>
-
-  <dialog id="case-dialog" class="modal">
-    <form id="case-form" class="modal-body">
-      <div class="modal-header"><div><div class="eyebrow accent">NEW ANALYSIS</div><h2>Новый анализ</h2></div><button type="button" class="close-button" data-close="case-dialog" aria-label="Закрыть">×</button></div>
-      <label>Название<input id="new-case-title" maxlength="300" placeholder="Будет задано автоматически, если оставить пустым"></label>
-      <label>Аналитик<input id="new-case-analyst" maxlength="200" placeholder="Имя или команда"></label>
-      <div class="notice">ID создаётся автоматически. Чтобы сразу добавить файл, просто перетащите его на вкладку «Анализ».</div>
-      <div class="modal-actions"><button type="button" class="button ghost" data-close="case-dialog">Отмена</button><button class="button primary" type="submit">Создать анализ</button></div>
+      <div class="modal-icon">⌘</div><h2>Вход в панель</h2>
+      <p>Вставьте токен из ссылки, которую вывела команда запуска MARLEN.</p>
+      <label>Токен доступа<input id="auth-token" type="password" autocomplete="off" required></label>
+      <button class="button primary full" type="submit">Открыть панель</button>
     </form>
   </dialog>
 
   <dialog id="workspace-dialog" class="modal">
     <form id="workspace-form" class="modal-body">
-      <div class="modal-header"><div><div class="eyebrow accent">PORTABLE WORKSPACE</div><h2>Выбор workspace</h2></div><button type="button" class="close-button" data-close="workspace-dialog" aria-label="Закрыть">×</button></div>
+      <div class="modal-header"><div><div class="eyebrow accent">ПАПКА ПРОЕКТА</div><h2>Выбор папки</h2></div><button type="button" class="close-button" data-close="workspace-dialog" aria-label="Закрыть">×</button></div>
       <label>Папка на этом компьютере<input id="workspace-input" required placeholder="C:\MARLEN-workspace или /home/user/marlen-workspace"></label>
-      <div class="notice">Кейсы, quarantine, Evidence, логи и AI-сессии будут читаться из выбранной папки. Она создаётся при отсутствии. Смена запрещена во время активных задач.</div>
-      <div class="modal-actions"><button type="button" class="button ghost" data-close="workspace-dialog">Отмена</button><button class="button primary" type="submit">Открыть workspace</button></div>
+      <div class="notice">Кейсы, образцы, отчёты и AI-сессии будут читаться из этой папки. Смена недоступна во время активных задач.</div>
+      <div class="modal-actions"><button type="button" class="button ghost" data-close="workspace-dialog">Отмена</button><button class="button primary" type="submit">Открыть папку</button></div>
     </form>
   </dialog>
 
   <dialog id="model-dialog" class="modal model-dialog">
-    <div class="modal-body"><div class="modal-header"><div><div class="eyebrow accent">OPENCODE</div><h2>Выбор модели</h2></div><button type="button" class="close-button" data-close="model-dialog" aria-label="Закрыть">×</button></div>
+    <div class="modal-body"><div class="modal-header"><div><div class="eyebrow accent">МОДЕЛЬ</div><h2>Выбор модели</h2></div><button type="button" class="close-button" data-close="model-dialog" aria-label="Закрыть">×</button></div>
       <input id="model-search" type="search" placeholder="Поиск модели или провайдера" aria-label="Поиск модели">
       <div id="model-list" class="model-list"></div>
-      <div class="notice compact">Автоматических fallback нет. При ошибке используемая модель не меняется.</div>
+      <div class="notice compact">Модель не меняется автоматически при ошибке.</div>
     </div>
   </dialog>
 
   <dialog id="variant-dialog" class="modal small-modal">
-    <div class="modal-body"><div class="modal-header"><div><div class="eyebrow accent">REASONING</div><h2>Уровень рассуждений</h2></div><button type="button" class="close-button" data-close="variant-dialog" aria-label="Закрыть">×</button></div>
+    <div class="modal-body"><div class="modal-header"><div><div class="eyebrow accent">РЕЖИМ</div><h2>Уровень рассуждений</h2></div><button type="button" class="close-button" data-close="variant-dialog" aria-label="Закрыть">×</button></div>
       <div id="variant-list" class="variant-list"></div>
-      <div class="notice compact">Variant применяется к следующему сообщению или новому AI-анализу. Автоматической смены нет.</div>
+      <div class="notice compact">Применяется к следующему сообщению или новому AI-анализу.</div>
     </div>
   </dialog>
 
   <dialog id="dynamic-dialog" class="modal wide-modal">
     <form id="dynamic-form" class="modal-body">
-      <div class="modal-header"><div><div class="eyebrow danger">CONTROLLED EXECUTION</div><h2>Динамический анализ в Sandbox</h2></div><button type="button" class="close-button" data-close="dynamic-dialog" aria-label="Закрыть">×</button></div>
+      <div class="modal-header"><div><div class="eyebrow danger">ИЗОЛИРОВАННЫЙ ЗАПУСК</div><h2>Запуск в песочнице</h2></div><button type="button" class="close-button" data-close="dynamic-dialog" aria-label="Закрыть">×</button></div>
       <input id="dynamic-sha" type="hidden">
-      <div class="warning-block"><strong>Запуск только внутри Sandbox VM</strong><p>ELF выполняется native, PE эмулируется Speakeasy. Lockdown обязателен, но VM escape нельзя исключить.</p></div>
-      <div class="form-grid">
-        <label>Runtime<select id="dynamic-runtime"><option value="auto">Auto по magic bytes</option><option value="native">Native ELF</option><option value="speakeasy">Speakeasy PE</option></select></label>
-        <label>Timeout, секунды<input id="dynamic-timeout" type="number" min="1" max="300" value="60" required></label>
-        <label>Verdict<select id="dynamic-verdict"><option value="">Сохранить текущий</option><option value="unknown">Unknown</option><option value="legitimate">Legitimate</option><option value="suspicious">Suspicious</option><option value="malicious">Malicious</option></select></label>
-        <label>Confidence<select id="dynamic-confidence"><option value="">Сохранить текущую</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
-      </div>
-      <label>Основание verdict<textarea id="dynamic-notes" rows="3" placeholder="Наблюдения, ограничения, ссылки на Evidence"></textarea></label>
-      <label class="checkbox-row"><input id="dynamic-acknowledge" type="checkbox"><span>Я подтверждаю запуск/эмуляцию только в подготовленной Sandbox VM и понимаю ограничения анализа.</span></label>
+      <div class="warning-block"><strong>Только внутри Sandbox VM</strong><p>ELF выполняется нативно, PE эмулируется. Сетевой lockdown обязателен, но побег из VM нельзя исключить.</p></div>
+      <details class="advanced-block">
+        <summary>Дополнительные настройки</summary>
+        <div class="form-grid">
+          <label>Тип запуска<select id="dynamic-runtime"><option value="auto">Определить автоматически</option><option value="native">Native ELF</option><option value="speakeasy">Speakeasy PE</option></select></label>
+          <label>Лимит времени, секунды<input id="dynamic-timeout" type="number" min="1" max="300" value="60" required></label>
+          <label>Вердикт<select id="dynamic-verdict"><option value="">Не менять</option><option value="unknown">Unknown</option><option value="legitimate">Legitimate</option><option value="suspicious">Suspicious</option><option value="malicious">Malicious</option></select></label>
+          <label>Уверенность<select id="dynamic-confidence"><option value="">Не менять</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
+        </div>
+        <label>Основание вердикта<textarea id="dynamic-notes" rows="3" placeholder="Наблюдения и ограничения"></textarea></label>
+      </details>
+      <label class="checkbox-row"><input id="dynamic-acknowledge" type="checkbox"><span>Я понимаю, что запуск выполняется только в подготовленной Sandbox VM.</span></label>
       <label class="confirmation-field">Введите <code>EXECUTE_IN_REMNUX</code><input id="dynamic-confirmation" autocomplete="off" spellcheck="false" required></label>
-      <div class="modal-actions"><button type="button" class="button ghost" data-close="dynamic-dialog">Отмена</button><button class="button danger-button" type="submit">Запустить в Sandbox</button></div>
+      <div class="modal-actions"><button type="button" class="button ghost" data-close="dynamic-dialog">Отмена</button><button class="button danger-button" type="submit">Запустить</button></div>
     </form>
   </dialog>
 
   <dialog id="card-dialog" class="modal">
     <form id="card-form" class="modal-body">
-      <div class="modal-header"><div><div class="eyebrow accent">SAMPLE CLASSIFICATION</div><h2>Карточка образца</h2></div><button type="button" class="close-button" data-close="card-dialog" aria-label="Закрыть">×</button></div>
+      <div class="modal-header"><div><div class="eyebrow accent">ИТОГ</div><h2>Карточка образца</h2></div><button type="button" class="close-button" data-close="card-dialog" aria-label="Закрыть">×</button></div>
       <input id="card-sha" type="hidden">
-      <label>Verdict<select id="card-verdict" required><option value="unknown">Unknown — нейтральный Отчёт.pdf</option><option value="legitimate">Legitimate — Отчёт.pdf</option><option value="suspicious">Suspicious — Карточка ВПО.pdf</option><option value="malicious">Malicious — Карточка ВПО.pdf</option></select></label>
-      <label>Confidence<select id="card-confidence"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
-      <label>Обоснование<textarea id="card-notes" rows="5" placeholder="Конкретные наблюдения и Evidence, на которых основан verdict"></textarea></label>
-      <div class="notice">Harness не присваивает вредоносный verdict автоматически по entropy, строкам или exit code.</div>
+      <label>Вердикт<select id="card-verdict" required><option value="unknown">Unknown — нейтральный отчёт</option><option value="legitimate">Legitimate — отчёт</option><option value="suspicious">Suspicious — карточка ВПО</option><option value="malicious">Malicious — карточка ВПО</option></select></label>
+      <label>Уверенность<select id="card-confidence"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
+      <label>Обоснование<textarea id="card-notes" rows="5" placeholder="Наблюдения и Evidence, на которых основан вердикт"></textarea></label>
+      <div class="notice">Вердикт не выставляется автоматически по строкам, энтропии или коду возврата.</div>
       <div class="modal-actions"><button type="button" class="button ghost" data-close="card-dialog">Отмена</button><button class="button primary" type="submit">Создать карточку</button></div>
     </form>
   </dialog>
 
-  <dialog id="attribution-dialog" class="modal wide-modal">
-    <div class="modal-body">
-      <div class="modal-header"><div><div class="eyebrow accent">ОТКРЫТАЯ АТТРИБУЦИЯ</div><h2>Поиск по SHA-256</h2></div><button type="button" class="close-button" data-close="attribution-dialog" aria-label="Закрыть">×</button></div>
-      <p class="muted">Внешним сервисам отправляется только хеш. Сам файл не загружается, ссылки из результатов не открываются.</p>
-      <div class="attribution-query"><code id="attribution-sha"></code><button class="button primary" type="button" data-attribution-search>Найти</button></div>
-      <details class="advanced-block attribution-settings">
-        <summary>Доступ к abuse.ch</summary>
-        <form id="attribution-key-form" class="attribution-key-form">
-          <p>Для MalwareBazaar и ThreatFox нужен бесплатный Auth-Key с auth.abuse.ch. CIRCL работает без ключа.</p>
-          <div class="attribution-key-row"><input id="attribution-auth-key" type="password" autocomplete="off" placeholder="abuse.ch Auth-Key" aria-label="abuse.ch Auth-Key"><button class="button small primary" type="submit">Сохранить</button><button class="button small ghost" type="button" data-attribution-clear-key>Удалить</button></div>
-          <small id="attribution-key-status" class="muted"></small>
-        </form>
-      </details>
-      <div id="attribution-loading" class="attribution-loading" hidden><span class="thinking-icon active">◌</span> Ищу открытые упоминания…</div>
-      <div id="attribution-results" class="attribution-results"></div>
-      <div class="notice compact">OSINT — внешний контекст, а не доказательство. Сохранённые результаты будут добавлены в следующий AI-анализ для сверки с локальными Evidence.</div>
-      <div class="modal-actions"><button type="button" class="button ghost" data-close="attribution-dialog">Закрыть</button><button id="attribution-ai" class="button primary" type="button" data-attribution-ai hidden>Обновить AI-анализ</button></div>
-    </div>
-  </dialog>
-
   <dialog id="artifact-dialog" class="modal pdf-modal">
-    <div class="modal-body"><div class="modal-header"><div><div class="eyebrow accent">EVIDENCE PREVIEW</div><h2>PDF-карточка</h2></div><button type="button" class="close-button" data-close="artifact-dialog" aria-label="Закрыть">×</button></div><div class="preview-nav"><span id="report-page-label">Страницы…</span><span class="preview-separator"></span><button id="report-zoom-out" class="button small ghost" type="button" aria-label="Уменьшить">−</button><span id="report-zoom-label">100%</span><button id="report-zoom-in" class="button small ghost" type="button" aria-label="Увеличить">+</button><button id="report-zoom-fit" class="button small ghost" type="button">По размеру</button></div><div id="report-page-container" class="report-page-container"><div id="report-pages" class="pdf-pages"></div></div></div>
+    <div class="modal-body"><div class="modal-header"><div><div class="eyebrow accent">ОТЧЁТ</div><h2>Просмотр отчёта</h2></div><button type="button" class="close-button" data-close="artifact-dialog" aria-label="Закрыть">×</button></div><div class="preview-nav"><span id="report-page-label">Страницы…</span><span class="preview-separator"></span><button id="report-zoom-out" class="button small ghost" type="button" aria-label="Уменьшить">−</button><span id="report-zoom-label">100%</span><button id="report-zoom-in" class="button small ghost" type="button" aria-label="Увеличить">+</button><button id="report-zoom-fit" class="button small ghost" type="button">По размеру</button></div><div id="report-page-container" class="report-page-container"><div id="report-pages" class="pdf-pages"></div></div></div>
   </dialog>
 
   <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="false"></div>

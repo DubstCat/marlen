@@ -333,13 +333,13 @@ func (l *Legacy) buildPrompt(caseID, sha string) (string, []string, error) {
 	stringsJSON, _ := json.Marshal(selectedStrings)
 	archiveJSON, _ := json.Marshal(read("archive-analysis.json"))
 	recursiveJSON, _ := json.Marshal(read("recursive-summary.json"))
-	attributionJSON, _ := json.Marshal(read("open-attribution.json"))
+	virusTotalJSON, _ := json.Marshal(read("virustotal.json"))
 	triageText := truncatePromptText(string(triageJSON), 12000)
 	iocsText := truncatePromptText(string(iocsJSON), 8000)
 	stringsText := truncatePromptText(string(stringsJSON), 18000)
 	archiveText := truncatePromptText(string(archiveJSON), 10000)
 	recursiveText := truncatePromptText(string(recursiveJSON), 14000)
-	attributionText := truncatePromptText(string(attributionJSON), 12000)
+	virusTotalText := truncatePromptText(string(virusTotalJSON), 12000)
 	deepJSON, _ := json.Marshal(read("deep-analysis.json"))
 	deepText := truncatePromptText(string(deepJSON), 24000)
 	dynamicJSON := "[]"
@@ -372,7 +372,7 @@ func (l *Legacy) buildPrompt(caseID, sha string) (string, []string, error) {
 - Произвольный новый алгоритм реализуй только через marlen_python в REMnux после применения permission mode и обязательного network lockdown. Не изменяй host code и не исполняй содержимое образца.
 - reason пиши предметно по файлу, без общей воды и перечисления невыполненных проверок.
 - Если входной файл ZIP, TRIAGE/STRINGS/IOC описывают только внешний контейнер. reason/summary/deep_analysis формируй по содержимому ARCHIVE ANALYSIS и RECURSIVE STATIC ANALYSIS, а не по ZIP как конечному payload. Для одного основного объекта укажи в deep_analysis.payload его path/sha256/size/type только при совпадении с Evidence; для нескольких объектов перечисли содержимое без произвольного выбора primary.
-- OPEN ATTRIBUTION содержит внешнюю OSINT-контекстную информацию, а не доказательство. Сверяй её с локальными Evidence: используй совпадения для осторожной атрибуции, расхождения отмечай в limitations, но никогда не назначай verdict/family только по внешней базе.
+- VIRUSTOTAL содержит внешнюю OSINT-контекстную информацию, а не доказательство. Сверяй её с локальными Evidence: используй совпадения для осторожной атрибуции, расхождения отмечай в limitations, но никогда не назначай verdict/family только по VirusTotal.
 
 Входной файл / контейнер: %s
 SHA-256: %s
@@ -393,7 +393,7 @@ ARCHIVE ANALYSIS (empty when not applicable):
 RECURSIVE STATIC ANALYSIS / LEARNED UNPACKING:
 %s
 
-OPEN ATTRIBUTION / OSINT (untrusted external context; empty until explicit hash search):
+VIRUSTOTAL (untrusted external context; automatic SHA-256 lookup before analysis):
 %s
 
 DEEP STATIC ANALYSIS (empty until REA/Ghidra):
@@ -401,7 +401,7 @@ DEEP STATIC ANALYSIS (empty until REA/Ghidra):
 
 DYNAMIC EVIDENCE:
 %s
-`, sample.OriginalName, sha, sample.Size, triageText, iocsText, stringsText, archiveText, recursiveText, attributionText, deepText, dynamicJSON)
+`, sample.OriginalName, sha, sample.Size, triageText, iocsText, stringsText, archiveText, recursiveText, virusTotalText, deepText, dynamicJSON)
 	if len(prompt) > 48000 {
 		prompt = truncatePromptText(prompt, 48000)
 	}
@@ -619,6 +619,12 @@ func (l *Legacy) analyzeRecursive(ctx context.Context, caseID, sha, archivePassw
 }
 
 func (l *Legacy) staticPipeline(ctx context.Context, caseID, sha string, model Model, archivePassword string, permissionMode string, emit func(AIStreamEvent)) (map[string]any, error) {
+	if _, err := l.analyzeVirusTotal(ctx, caseID, sha, emit); err != nil {
+		if emit != nil {
+			emit(AIStreamEvent{Time: time.Now().UTC().Format(time.RFC3339), Type: "analysis.virustotal.failed", Text: "Не удалось сохранить результат VirusTotal", Data: map[string]any{"error": err.Error()}})
+		}
+		return nil, err
+	}
 	if emit != nil {
 		emit(AIStreamEvent{Time: time.Now().UTC().Format(time.RFC3339), Type: "analysis.triage.started", Text: "Определяю формат и базовые свойства файла"})
 	}

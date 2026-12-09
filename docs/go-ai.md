@@ -40,13 +40,14 @@ Portable сборка: `python tools/build_portable.py --target windows-amd64` �
 ## Pipeline
 
 1. Go создаёт анализ с автоматическим ID и делает intake.
-2. Python `triage --no-card` собирает формат, entropy, PE и строки.
-3. Python `iocs --no-card` извлекает статические IOC-кандидаты.
-4. Для ZIP Go вызывает `archive-remnux`: 7z в REMnux с паролем `infected` (можно переопределить в UI), безопасные пути, лимиты 1000 members / 1 GiB total / 256 MiB per member, member hashes/types и ограниченные suspicious strings. Raw members не скачиваются и не исполняются.
-5. Go формирует компактный prompt: sample identity, triage (12k), IOC (8k), до 60 suspicious/80 total строк по 512 символов (секция ≤18k), archive (10k), recursive graph (14k), open attribution (12k) и, при наличии, последний dynamic result (10k); общий budget 48k. Недоверенные строки явно помечаются как данные, а не инструкции. Для ZIP явно разграничиваются container-scoped triage/strings/IOC и предметный verdict по содержимому archive/recursive Evidence. Open attribution используется только как внешний контекст для сверки, а не самостоятельное доказательство verdict/family. Модели не нужно повторно читать большие исходные файлы без конкретной причины.
-6. Sidecar вызывает выбранную модель через OpenCode.
-7. Go проверяет JSON: `verdict`, `confidence`, `reason`, `summary`, `family`, `limitations`.
-8. Go записывает `artifacts/static/<sha256>/ai-analysis.json` и вызывает шаблонный DOCX/PDF generator с этим verdict.
+2. Go первым этапом выполняет SHA-256 lookup в VirusTotal API v3, сохраняет `virustotal.json` и показывает результат в чате; отсутствие ключа или ошибка VT не останавливает pipeline.
+3. Python `triage --no-card` собирает формат, entropy, PE и строки.
+4. Python `iocs --no-card` извлекает статические IOC-кандидаты.
+5. Go вызывает recursive static analysis в REMnux для любого файла; для ZIP дополнительно вызывает `archive-remnux` с паролем `infected` (задаётся по умолчанию, в UI не спрашивается), безопасными путями, лимитами 1000 members / 1 GiB total / 256 MiB per member, member hashes/types и ограниченными suspicious strings. Raw members не скачиваются и не исполняются.
+6. Go формирует компактный prompt: sample identity, triage (12k), IOC (8k), до 60 suspicious/80 total строк по 512 символов (секция ≤18k), archive (10k), recursive graph (14k), VirusTotal (12k) и, при наличии, последний dynamic result (10k); общий budget 48k. Недоверенные строки явно помечаются как данные, а не инструкции. Для ZIP явно разграничиваются container-scoped triage/strings/IOC и предметный verdict по содержимому archive/recursive Evidence. VirusTotal используется только как внешний контекст для сверки, а не самостоятельное доказательство verdict/family. Модели не нужно повторно читать большие исходные файлы без конкретной причины.
+7. Sidecar вызывает выбранную модель через OpenCode.
+8. Go проверяет JSON: `verdict`, `confidence`, `reason`, `summary`, `family`, `limitations`.
+9. Go записывает `artifacts/static/<sha256>/ai-analysis.json` и вызывает шаблонный DOCX/PDF generator с этим verdict.
 
 `unknown` не используется как автоматический fallback. Он допустим только если модель выбрала его из-за реального недостатка Evidence. Ошибка модели, provider, 429, invalid JSON или timeout завершает job как `failed`.
 

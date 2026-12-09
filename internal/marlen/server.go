@@ -169,8 +169,8 @@ func (s *Server) routeAPI(writer http.ResponseWriter, request *http.Request) err
 		return s.analysis(writer, request)
 	case path == "/api/chat" && request.Method == "POST":
 		return s.chat(writer, request)
-	case path == "/api/attribution":
-		return s.attribution(writer, request)
+	case path == "/api/virustotal":
+		return s.virusTotal(writer, request)
 	case path == "/api/permission" && request.Method == "POST":
 		return s.permissionReply(writer, request)
 	case path == "/api/remnux" && request.Method == "POST":

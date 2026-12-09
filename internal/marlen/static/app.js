@@ -1,7 +1,6 @@
 "use strict";
 
 const TOKEN_KEY = `malre-token-${location.host}`;
-const ACTIVE_KEY = `marlen-active-analysis-${location.host}`;
 const MODEL_KEY = `marlen-selected-model-${location.host}`;
 const PERMISSION_MODE_KEY = `marlen-permission-mode-${location.host}`;
 let storedPermissionMode = "always";
@@ -16,16 +15,14 @@ try {
   if (initialToken) sessionStorage.setItem(TOKEN_KEY, initialToken);
 } catch (_) { /* sessionStorage can be unavailable in hardened browsers */ }
 if (location.search) history.replaceState({}, "", `${location.pathname}${location.hash}`);
-let storedAnalysis = null;
 let storedModel = null;
-try { storedAnalysis = JSON.parse(sessionStorage.getItem(ACTIVE_KEY) || "null"); } catch (_) { /* invalid or unavailable storage */ }
 try { storedModel = JSON.parse(localStorage.getItem(MODEL_KEY) || "null"); } catch (_) { /* invalid or unavailable storage */ }
 
 const state = {
   token: initialToken,
   route: "analysis",
-  caseId: storedAnalysis?.caseId || "",
-  activeAnalysis: storedAnalysis,
+  caseId: "",
+  activeAnalysis: null,
   overview: null,
   cases: [],
   samples: [],
@@ -36,14 +33,10 @@ const state = {
   reportPreview: null,
   reportObjectUrls: [],
   reportZoom: 2,
-  attributionSHA: "",
-  attributionCaseID: "",
-  attributionLoading: false,
   jobs: [],
   currentCase: null,
   caseDataSignature: "",
   caseRenderedSignature: "",
-  dashboardSignature: "",
   casesSignature: "",
   samplesSignature: "",
   remnuxSignature: "",
@@ -63,11 +56,10 @@ let jobStreamController = null;
 let jobStreamReconnect = null;
 
 const ROUTES = {
-  dashboard: ["CONTROL CENTER", "Обзор", "Состояние harness и последние исследования"],
-  analysis: ["ANALYSIS", "Анализ", "Создание исследования перетаскиванием файла"],
-  samples: ["SAMPLE LIBRARY", "Образцы", "Файлы и отчёты внутри workspace"],
-  case: ["ANALYSIS WORKSPACE", "Анализ", "Исследование образцов"],
-  sandbox: ["ISOLATED RUNTIME", "Sandbox", "Состояние изолированной среды"],
+  analysis: ["Анализы", "Загрузите файл — анализ начнётся автоматически"],
+  samples: ["Образцы", "Все файлы и готовые отчёты"],
+  case: ["Анализ", "Исследование образца"],
+  sandbox: ["Песочница", "Изолированная среда для запуска файлов"],
 };
 
 const $ = (selector, root = document) => root.querySelector(selector);
@@ -89,7 +81,7 @@ const formatDate = (value) => {
 };
 const badge = (value, label = "") => `<span class="badge ${escapeHtml(value || "unknown")}">${escapeHtml(label || value || "unknown")}</span>`;
 const emptyState = (title, text) => `<div class="empty-state"><strong>${escapeHtml(title)}</strong>${escapeHtml(text)}</div>`;
-const jobLabel = (action) => ({pipeline:"Triage + статический + AI",triage:"Static triage",iocs:"IOC extraction",dynamic:"Динамический анализ в Sandbox",card:"Карточка",chat:"Сообщение AI",verify:"Verify",summary:"Сводка","remnux-check":"Sandbox check","remnux-prepare":"Sandbox prepare"})[action] || action;
+const jobLabel = (action) => ({pipeline:"Анализ файла",triage:"Проверка файла",iocs:"Поиск индикаторов",dynamic:"Запуск в песочнице",card:"Отчёт",chat:"Сообщение",verify:"Проверка целостности",summary:"Сводка","remnux-check":"Проверка песочницы","remnux-prepare":"Подготовка песочницы"})[action] || action;
 
 function showAuth() {
   const dialog = $("#auth-dialog");
@@ -130,10 +122,6 @@ function setActiveAnalysis(value) {
   if (state.activeAnalysis?.caseId !== value?.caseId || state.activeAnalysis?.sha256 !== value?.sha256) state.chatDraft = "";
   state.activeAnalysis = value;
   state.caseId = value?.caseId || "";
-  try {
-    if (value) sessionStorage.setItem(ACTIVE_KEY, JSON.stringify(value));
-    else sessionStorage.removeItem(ACTIVE_KEY);
-  } catch (_) { /* storage is optional */ }
   startJobStream();
 }
 
@@ -156,7 +144,7 @@ function renderModelPicker() {
   const available = state.models.find((model) => model.id === current.id && model.providerID === current.providerID);
   button.innerHTML = `<span class="model-current-name">${escapeHtml(available?.name || current.id)}</span><span class="model-chevron">⌄</span>`;
   button.title = "Модель для следующего сообщения или AI-анализа";
-  $("#model-status").textContent = state.models.length ? "OpenCode SDK" : "Список моделей недоступен";
+  $("#model-status").textContent = state.models.length ? "Модель готова" : "Список моделей недоступен";
   const query = ($("#model-search")?.value || "").trim().toLowerCase();
   const filtered = state.models.filter((model) => `${model.name} ${model.id} ${model.providerID}`.toLowerCase().includes(query));
   const providers = [...new Set(filtered.map((model) => model.providerID))].sort();
@@ -226,11 +214,14 @@ function routeFromHash() {
   if (value.startsWith("case/")) {
     state.caseId = decodeURIComponent(value.slice(5));
     state.route = "case";
-  } else {
-    const requested = value === "cases" ? "analysis" : value === "remnux" ? "sandbox" : value === "jobs" ? "analysis" : value;
-    state.route = ROUTES[requested] ? requested : "analysis";
-    if (state.route !== "case") state.caseId = "";
+    return;
   }
+  const requested = value === "cases" || value === "jobs" || value === "dashboard" ? "analysis" : value === "remnux" ? "sandbox" : value;
+  state.route = requested === "samples" || requested === "sandbox" ? requested : "analysis";
+  setActiveAnalysis(null);
+  state.currentCase = null;
+  state.caseDataSignature = "";
+  state.caseRenderedSignature = "";
 }
 
 function navigate(route, caseId = "") {
@@ -240,46 +231,32 @@ function navigate(route, caseId = "") {
   } else location.hash = route;
 }
 
+function showAnalysisList() {
+  setActiveAnalysis(null);
+  state.currentCase = null;
+  state.caseDataSignature = "";
+  state.caseRenderedSignature = "";
+  if (location.hash === "#analysis") renderRoute();
+  else location.hash = "analysis";
+}
+
 function renderRoute() {
   for (const name of Object.keys(ROUTES)) {
     const section = $(`#route-${name}`);
     if (section) section.hidden = name !== state.route;
   }
   $$(".nav-item").forEach((button) => button.classList.toggle("active", button.dataset.route === (state.route === "case" ? "analysis" : state.route)));
-  const [eyebrow, title, subtitle] = state.route === "case" && state.currentCase
-    ? ["ANALYSIS WORKSPACE", state.caseId, state.currentCase.case.title || "Исследование образцов"]
-    : ROUTES[state.route] || ROUTES.dashboard;
-  $("#page-eyebrow").textContent = eyebrow;
+  const [title, subtitle] = state.route === "case" && state.currentCase
+    ? [state.currentCase.case.title || state.caseId, "Исследование образца"]
+    : state.route === "analysis" && state.activeAnalysis
+      ? ["Анализ файла", "Результаты проверки и чат по образцу"]
+      : ROUTES[state.route] || ROUTES.analysis;
   $("#page-title").textContent = title;
   $("#page-subtitle").textContent = subtitle;
-  renderDashboard();
   renderAnalysis();
   renderSamples();
   renderCase();
   renderRemnux();
-}
-
-function caseRows(cases, limit = 0) {
-  const records = limit ? cases.slice(0, limit) : cases;
-  if (!records.length) return emptyState("Анализов пока нет", "Перетащите файл на вкладку «Анализ» для начала исследования.");
-  return `<table><thead><tr><th>Анализ</th><th>Название</th><th>Статус</th><th>Образцы</th><th>Обновлён</th><th></th></tr></thead><tbody>${records.map((record) => `
-    <tr><td><strong class="mono">${escapeHtml(record.case_id)}</strong></td><td>${escapeHtml(record.title || "—")}</td><td>${badge(record.status)}</td><td class="mono">${record.sample_count ?? 0}</td><td>${formatDate(record.updated_utc)}</td><td><button class="button small ghost" data-open-case="${escapeHtml(record.case_id)}">Открыть →</button></td></tr>`).join("")}</tbody></table>`;
-}
-
-function renderDashboard() {
-  if (!state.overview) return;
-  const signature = JSON.stringify([state.overview.metrics, state.cases.slice(0, 5)]);
-  if (state.dashboardSignature === signature) return;
-  state.dashboardSignature = signature;
-  const metrics = state.overview.metrics;
-  $("#metric-cases").textContent = metrics.case_count;
-  $("#metric-samples").textContent = metrics.sample_count;
-  $("#metric-runs").textContent = metrics.dynamic_runs;
-  $("#dashboard-cases").innerHTML = caseRows(state.cases, 5);
-  const verdicts = metrics.verdicts || {};
-  const maximum = Math.max(1, ...Object.values(verdicts));
-  $("#verdict-chart").innerHTML = ["malicious", "suspicious", "legitimate"].map((name) => `
-    <div class="verdict-row"><span>${name}</span><div class="verdict-track"><progress class="verdict-progress ${name}" max="${maximum}" value="${verdicts[name] || 0}"></progress></div><strong class="mono">${verdicts[name] || 0}</strong></div>`).join("");
 }
 
 function analysisStage(sample, jobs, kind) {
@@ -391,6 +368,17 @@ function groupAIEvents(events) {
         }
         if (data.error) group.result = data.error.message || JSON.stringify(data.error);
       }
+      continue;
+    }
+    if (type === "analysis.virustotal.started") {
+      groups.push({kind:"virustotal", status:"running", text:event.text || "Проверяю SHA-256 в VirusTotal"});
+      continue;
+    }
+    if (type === "analysis.virustotal.completed" || type === "analysis.virustotal.failed") {
+      const update = {kind:"virustotal", status:type.endsWith(".failed") ? "failed" : "completed", text:event.text || "", record:data.record || null, error:data.error || ""};
+      const group = groups.find((item) => item.kind === "virustotal" && item.status === "running");
+      if (group) Object.assign(group, update);
+      else groups.push(update);
       continue;
     }
     if (type === "analysis.report.started") {
@@ -540,6 +528,22 @@ function renderAIGroup(group, index, keyPrefix = "live", jobID = "") {
     const resources = group.resources.map((value) => String(value).replace(/\b[a-f0-9]{64}\b/gi, "…"));
     const detail = metadata.source_preview ? `<details data-ai-detail="${escapeHtml(keyPrefix)}-permission-${escapeHtml(group.id)}"><summary>Исходник</summary><pre>${escapeHtml(metadata.source_preview)}</pre></details>` : `<details data-ai-detail="${escapeHtml(keyPrefix)}-permission-${escapeHtml(group.id)}"><summary>Параметры</summary><pre>${escapeHtml(aiDetailText(JSON.stringify({resources, ...safeMetadata}, null, 2)))}</pre></details>`;
     return `<div class="ai-permission"><div class="ai-permission-title"><strong>${escapeHtml(title)}</strong>${badge(pending ? "queued" : "completed", pending ? "нужно разрешение" : group.status === "once" ? "разрешено" : "отклонено")}</div><p>${escapeHtml(description)}</p><code>${escapeHtml(group.action)}</code>${detail}${pending ? `<div class="ai-permission-actions"><button class="button primary small" data-permission-job="${escapeHtml(jobID)}" data-permission-request="${escapeHtml(group.id)}" data-permission-decision="once">Разрешить один раз</button><button class="button ghost small" data-permission-job="${escapeHtml(jobID)}" data-permission-request="${escapeHtml(group.id)}" data-permission-decision="reject">Отклонить</button></div>` : ""}</div>`;
+  }
+  if (group.kind === "virustotal") {
+    if (group.status === "running") {
+      return `<div class="ai-report-status running"><span class="thinking-icon active">◌</span><strong>${escapeHtml(group.text || "Проверяю SHA-256 в VirusTotal")}</strong></div>`;
+    }
+    const record = group.record || {};
+    const status = record.status || "error";
+    const fields = [
+      ["Детекты", status === "found" && record.detections ? `${record.detections.detected || 0}/${record.detections.total || 0}` : ""],
+      ["Семейство", record.family], ["Файл", record.file_name], ["Тип", record.file_type],
+      ["Последний анализ", record.last_analysis_utc], ["Репутация", record.reputation],
+    ].filter(([, value]) => value !== "" && value !== null && value !== undefined);
+    const tags = (record.tags || []).map((tag) => `<span class="vt-tag">${escapeHtml(tag)}</span>`).join("");
+    const engines = (record.engines || []).map((engine) => `<li><strong>${escapeHtml(engine.name)}</strong><span>${escapeHtml(engine.result || engine.category || "—")}</span></li>`).join("");
+    const keyForm = status === "requires_key" ? `<div class="vt-key-form"><input type="password" data-virustotal-key-input autocomplete="off" spellcheck="false" placeholder="Вставьте VirusTotal API key" aria-label="VirusTotal API key"><button class="button small primary" data-vt-save-key data-sample="${escapeHtml(record.sample_sha256 || "")}">Сохранить ключ</button></div><small class="vt-key-note">Ключ сохранится в config/virustotal.local.json и не попадёт в Evidence или Git. Lookup выполнится сразу, если анализ завершён.</small>` : "";
+    return `<div class="ai-virustotal ${escapeHtml(status)}"><div class="ai-virustotal-heading"><span>⌁</span><strong>${escapeHtml(group.text || "VirusTotal")}</strong></div>${group.error || record.error ? `<p>${escapeHtml(group.error || record.error)}</p>` : ""}${keyForm}${fields.length || tags || engines ? `<details class="ai-virustotal-details"><summary>Подробности VirusTotal</summary>${fields.length ? `<dl class="vt-fields">${fields.map(([label, value]) => `<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd></div>`).join("")}</dl>` : ""}${tags ? `<div class="vt-tags">${tags}</div>` : ""}${engines ? `<ul class="ai-virustotal-engines">${engines}</ul>` : ""}</details>` : ""}</div>`;
   }
   if (group.kind === "report") {
     if (group.status === "running") {
@@ -692,16 +696,16 @@ function aiChatMarkup(sample, jobs) {
     let preparation = "";
     if (!groups.length && job.action !== "chat") {
       const analyses = sample.analyses || {};
-      const stage = !analyses.static_triage ? "Базовый triage: формат, entropy и PE metadata" : !analyses.auto_iocs ? "Извлечение ограниченного списка IOC" : sample.original_name.toLowerCase().endsWith(".zip") && !analyses.archive_analysis ? "Безопасная распаковка ZIP в REMnux" : "Подготовка AI-сессии";
-      preparation = `<div class="ai-system-message"><span class="thinking-icon ${["queued", "running"].includes(job.state) ? "active" : ""}">◌</span><div><strong>Стартовые scripts</strong><p>${stage} — модель получит только компактные Evidence, без чтения больших файлов.</p></div></div>`;
+      const stage = !analyses.static_triage ? "Определяем формат и базовые свойства файла" : !analyses.auto_iocs ? "Ищем индикаторы в строках" : sample.original_name.toLowerCase().endsWith(".zip") && !analyses.archive_analysis ? "Безопасно распаковываем архив в песочнице" : "Готовим AI-анализ";
+      preparation = `<div class="ai-system-message"><span class="thinking-icon ${["queued", "running"].includes(job.state) ? "active" : ""}">◌</span><div><strong>Подготовка</strong><p>${stage}. Модель получит только краткие результаты проверки.</p></div></div>`;
     }
-    const title = job.action === "chat" ? "Сообщение" : job.action === "dynamic" ? "AI после Sandbox" : "Стартовый анализ";
+    const title = job.action === "chat" ? "Ваше сообщение" : job.action === "dynamic" ? "AI после песочницы" : "Первичный анализ";
     return `<article class="ai-chat-turn"><div class="ai-chat-turn-meta">${title} · ${formatDate(job.created_utc)}</div>${preparation}${renderAIChatGroups(groups, job)}${job.error ? `<div class="ai-status-line error"><span>•</span><strong>Ошибка</strong><span>${escapeHtml(job.error.message)}</span></div>` : ""}</article>`;
   }).join("");
   state.pendingPermissionIDs = currentPermissionIDs;
   state.pendingPermissionRequests = pendingPermissions.map(({group, job}) => ({jobID:job.id, requestID:group.id}));
   const pendingMarkup = pendingPermissions.length ? `<div class="ai-pending-permissions"><div class="ai-pending-permissions-title"><div><strong>Нужны разрешения (${pendingPermissions.length})</strong><p>Все ожидающие действия собраны здесь, в конце чата.</p></div><div class="ai-approve-all"><button class="button primary small" data-permission-all>Разрешить все (${pendingPermissions.length})</button><p>Одноразово разрешить перечисленные статические действия и работу в REMnux; файлы на хосте не запускаются.</p></div></div>${pendingPermissions.map(({group, job, index}) => renderAIGroup(group, index, `pending-${job.id}`, job.id)).join("")}</div>` : "";
-  return `<section class="ai-chat"><div class="ai-chat-header"><div><h3>Чат с нейронкой</h3><p>Модель и variant сохраняются. Стартовые Evidence уже в prompt; дальше доступны разрешённые tools.</p></div>${badge(active ? "running" : sessionID ? "ready" : "waiting", statusLabel)}</div><div class="ai-chat-messages" id="ai-chat-messages">${messages || '<div class="ai-system-message"><span class="thinking-icon active">◌</span><div><strong>Файл добавлен</strong><p>Сначала scripts соберут небольшой triage/IOC Evidence, затем здесь начнётся AI-анализ.</p></div></div>'}${pendingMarkup}</div><div class="ai-chat-compose"><div class="ai-chat-input-wrap"><textarea id="chat-input" rows="3" maxlength="8000" placeholder="${analysisActive ? "Дождитесь завершения анализа…" : sessionID ? "Спросите о файле…" : "Чат откроется после подготовки"}" ${!sessionID || active || state.chatSending ? "disabled" : ""}>${escapeHtml(state.chatDraft)}</textarea><button class="chat-send-button" data-chat-send="${escapeHtml(sample.sha256)}" aria-label="Отправить сообщение" title="Отправить" ${!sessionID || active || state.chatSending || !state.chatDraft.trim() ? "disabled" : ""}>↑</button></div><div class="ai-chat-composer-footer"><div class="ai-chat-model-controls"><button id="analysis-model" class="chat-model-button" type="button" data-action="model" aria-haspopup="dialog" aria-label="Модель для AI-анализа">Модель</button><button id="analysis-variant" class="chat-model-button" type="button" data-action="variant" aria-haspopup="dialog" aria-label="Уровень рассуждений">reasoning</button><label class="permission-mode-control" title="Ask always — спрашивать о REMnux и host MCP; Ask if needed — REMnux без запросов, host MCP спрашивать; Never ask — REMnux без запросов, host MCP блокировать"><span>Разрешения</span><select id="permission-mode" data-permission-mode aria-label="Режим permission-запросов"><option value="always" ${state.permissionMode === "always" ? "selected" : ""}>Ask always</option><option value="needed" ${state.permissionMode === "needed" ? "selected" : ""}>Ask if needed</option><option value="never" ${state.permissionMode === "never" ? "selected" : ""}>Never ask</option></select></label></div><span id="model-status"></span><span class="ai-chat-hint">Enter — отправить · Shift+Enter — новая строка</span></div></div><button id="chat-scroll-bottom" class="chat-scroll-bottom" data-chat-scroll-bottom aria-label="К последнему сообщению" title="К последнему сообщению" hidden>↓</button></section>`;
+  return `<section class="ai-chat"><div class="ai-chat-header"><div><h3>Чат по файлу</h3><p>Спросите о поведении, строках или отчёте. Модель можно сменить ниже.</p></div>${badge(active ? "running" : sessionID ? "ready" : "waiting", statusLabel)}</div><div class="ai-chat-messages" id="ai-chat-messages">${messages || '<div class="ai-system-message"><span class="thinking-icon active">◌</span><div><strong>Анализ начался</strong><p>Сначала соберём базовые данные о файле, затем здесь появится ответ AI.</p></div></div>'}${pendingMarkup}</div><div class="ai-chat-compose"><div class="ai-chat-input-wrap"><textarea id="chat-input" rows="3" maxlength="8000" placeholder="${analysisActive ? "Дождитесь завершения анализа…" : sessionID ? "Спросите о файле…" : "Чат откроется после подготовки"}" ${!sessionID || active || state.chatSending ? "disabled" : ""}>${escapeHtml(state.chatDraft)}</textarea><button class="chat-send-button" data-chat-send="${escapeHtml(sample.sha256)}" aria-label="Отправить сообщение" title="Отправить" ${!sessionID || active || state.chatSending || !state.chatDraft.trim() ? "disabled" : ""}>↑</button></div><div class="ai-chat-composer-footer"><div class="ai-chat-model-controls"><button id="analysis-model" class="chat-model-button" type="button" data-action="model" aria-haspopup="dialog" aria-label="Модель для AI-анализа">Модель</button><button id="analysis-variant" class="chat-model-button" type="button" data-action="variant" aria-haspopup="dialog" aria-label="Уровень рассуждений">Уровень</button><label class="permission-mode-control" title="Ask always — спрашивать о REMnux и host MCP; Ask if needed — REMnux без запросов, host MCP спрашивать; Never ask — REMnux без запросов, host MCP блокировать"><span>Разрешения</span><select id="permission-mode" data-permission-mode aria-label="Режим permission-запросов"><option value="always" ${state.permissionMode === "always" ? "selected" : ""}>Ask always</option><option value="needed" ${state.permissionMode === "needed" ? "selected" : ""}>Ask if needed</option><option value="never" ${state.permissionMode === "never" ? "selected" : ""}>Never ask</option></select></label></div><span id="model-status"></span><span class="ai-chat-hint">Enter — отправить · Shift+Enter — новая строка</span></div></div><button id="chat-scroll-bottom" class="chat-scroll-bottom" data-chat-scroll-bottom aria-label="К последнему сообщению" title="К последнему сообщению" hidden>↓</button></section>`;
 }
 
 function analysisTracker(sample, caseRecord, jobs) {
@@ -709,13 +713,21 @@ function analysisTracker(sample, caseRecord, jobs) {
   const report = analyses.sample_card?.paths || sample.report_paths || {};
   const aiAnalysis = analyses.ai_analysis;
   const activeJob = jobs.some((job) => job.action !== "chat" && ["queued", "running"].includes(job.state));
+  const verdict = sample.verdict || aiAnalysis?.verdict || "";
   return `<div class="analysis-focus chat-focus">
-    <div class="analysis-file-line"><span class="file-icon">▤</span><div><h2>${escapeHtml(sample.original_name)}</h2><p>Дешёвые scripts → компактный стартовый Evidence → чат с tools</p>${aiAnalysis ? `<div class="ai-verdict">AI: ${escapeHtml(aiAnalysis.verdict)} · ${escapeHtml(aiAnalysis.confidence)} · ${escapeHtml(aiAnalysis.model?.name || aiAnalysis.model?.id || "OpenCode")}</div>` : ""}</div></div>
-    <div class="analysis-primary-actions">
-      ${report.pdf ? `<button class="button small ghost" data-artifact-case="${escapeHtml(caseRecord.case_id)}" data-artifact-path="${escapeHtml(report.pdf)}" data-inline="1">Отчёт</button><button class="button small ghost" data-artifact-case="${escapeHtml(caseRecord.case_id)}" data-artifact-path="${escapeHtml(report.pdf)}" data-inline="0">PDF</button>` : ""}
-      ${report.docx ? `<button class="button small ghost" data-artifact-case="${escapeHtml(caseRecord.case_id)}" data-artifact-path="${escapeHtml(report.docx)}" data-inline="0">DOCX</button>` : ""}
-      <button class="button small ghost" data-attribution="${escapeHtml(sample.sha256)}">Атрибуция</button>
-      <button class="text-button" data-analysis="pipeline" data-sha="${escapeHtml(sample.sha256)}" ${activeJob ? "disabled" : ""}>${aiAnalysis ? "Новый AI-анализ" : "Запустить AI-анализ"}</button>
+    <button class="text-button analysis-back" data-route="analysis" data-analysis-home>← Все анализы</button>
+    <div class="analysis-file-line">
+      <div class="analysis-file-main">
+        <h2>${escapeHtml(sample.original_name)}</h2>
+        <p>${formatBytes(sample.size)} · добавлен ${formatDate(sample.acquired_utc)}</p>
+        <div class="analysis-badges">${verdict ? badge(verdict) : ""}${aiAnalysis ? `<span class="muted">AI: ${escapeHtml(aiAnalysis.confidence || "—")}</span>` : ""}</div>
+      </div>
+      <div class="analysis-primary-actions">
+        ${report.pdf ? `<button class="button small primary" data-artifact-case="${escapeHtml(caseRecord.case_id)}" data-artifact-path="${escapeHtml(report.pdf)}" data-inline="1">Открыть отчёт</button><button class="button small ghost" data-artifact-case="${escapeHtml(caseRecord.case_id)}" data-artifact-path="${escapeHtml(report.pdf)}" data-inline="0">Скачать PDF</button>` : ""}
+        ${report.docx ? `<button class="button small ghost" data-artifact-case="${escapeHtml(caseRecord.case_id)}" data-artifact-path="${escapeHtml(report.docx)}" data-inline="0">DOCX</button>` : ""}
+        <button class="button small ghost" data-dynamic="${escapeHtml(sample.sha256)}" ${activeJob ? "disabled" : ""}>Песочница</button>
+        <button class="text-button" data-analysis="pipeline" data-sha="${escapeHtml(sample.sha256)}" ${activeJob ? "disabled" : ""}>${aiAnalysis ? "Повторить AI-анализ" : "Запустить AI-анализ"}</button>
+      </div>
     </div>
     ${aiChatMarkup(sample, jobs)}
   </div>`;
@@ -723,14 +735,17 @@ function analysisTracker(sample, caseRecord, jobs) {
 
 function renderAnalysis() {
   if (!state.overview) return;
-  if (!state.activeAnalysis && state.samples.length) {
-    const latest = state.samples[0];
-    setActiveAnalysis({caseId:latest.case_id, sha256:latest.sha256});
-  }
+  const active = Boolean(state.activeAnalysis);
+  const zone = $("#analysis-create-zone");
+  const listHeader = $("#analysis-list-header");
+  if (zone) zone.hidden = active;
+  if (listHeader) listHeader.hidden = active;
+  const summary = $("#analysis-summary");
+  if (summary) summary.textContent = `Анализов: ${state.cases.length} · Файлов: ${state.samples.length}`;
   const signature = JSON.stringify([state.cases, state.activeAnalysis, state.caseDataSignature, state.jobs]);
   if (state.casesSignature === signature) return;
   state.casesSignature = signature;
-  if (state.activeAnalysis && state.currentCase?.case) {
+  if (active && state.currentCase?.case) {
     const sample = state.currentCase.case.samples?.find((item) => item.sha256 === state.activeAnalysis.sha256);
     if (sample) {
       const librarySample = state.samples.find((item) => item.case_id === state.activeAnalysis.caseId && item.sha256 === sample.sha256) || {};
@@ -746,16 +761,22 @@ function renderAnalysis() {
     }
   }
   $("#analysis-tracker").innerHTML = "";
-  if (!state.cases.length) {
-    $("#cases-list").innerHTML = emptyState("Анализов пока нет", "Перетащите файл на эту страницу или на вкладку «Анализ» — ID создастся автоматически.");
+  if (active) {
+    $("#cases-list").innerHTML = emptyState("Загрузка анализа…", "Получаем данные из папки проекта.");
     return;
   }
-  $("#cases-list").innerHTML = state.cases.map((record) => `
-    <article class="case-card" tabindex="0" role="button" data-open-case="${escapeHtml(record.case_id)}" aria-label="Открыть ${escapeHtml(record.case_id)}">
-      <div class="case-card-top"><span class="eyebrow">INVESTIGATION</span>${badge(record.status)}</div>
-      <h3>${escapeHtml(record.case_id)}</h3><p>${escapeHtml(record.title || "Без названия")}</p>
-      <div class="case-card-footer"><span>${record.sample_count || 0} samples</span><span>${formatDate(record.updated_utc)}</span><span>→</span></div>
-    </article>`).join("");
+  if (!state.cases.length) {
+    $("#cases-list").innerHTML = emptyState("Анализов пока нет", "Перетащите файл в область выше — анализ создастся автоматически.");
+    return;
+  }
+  $("#cases-list").innerHTML = state.cases.map((record) => {
+    const title = record.title && record.title !== record.case_id ? record.title : record.case_id;
+    return `<article class="case-card" tabindex="0" role="button" data-open-case="${escapeHtml(record.case_id)}" aria-label="Открыть ${escapeHtml(record.case_id)}">
+      <h3>${escapeHtml(title)}</h3>
+      <p class="case-id mono">${escapeHtml(record.case_id)}</p>
+      <div class="case-card-footer"><span>${badge(record.status)}</span><span>${record.sample_count || 0} файл(ов) · ${formatDate(record.updated_utc)}</span><span>→</span></div>
+    </article>`;
+  }).join("");
 }
 
 function renderSamples() {
@@ -774,20 +795,19 @@ function renderSamples() {
     return true;
   });
   const reportCount = state.samples.filter((sample) => sample.report_paths?.pdf).length;
-  $("#library-stats").innerHTML = `<span class="mono">Образцов: ${state.samples.length} · PDF: ${reportCount}</span>`;
+  $("#library-stats").textContent = `Файлов: ${state.samples.length} · С отчётом: ${reportCount}`;
   if (!filtered.length) {
-    $("#samples-library").innerHTML = emptyState(state.samples.length ? "Ничего не найдено" : "Библиотека пуста", state.samples.length ? "Измените поиск или фильтр." : "Перетащите файл на вкладку «Анализ» — образец появится здесь.");
+    $("#samples-library").innerHTML = emptyState(state.samples.length ? "Ничего не найдено" : "Здесь пока пусто", state.samples.length ? "Измените поиск или фильтр." : "Загрузите файл на вкладке «Анализы» — он появится здесь.");
     return;
   }
   $("#samples-library").innerHTML = filtered.map((sample) => {
     const reports = sample.report_paths || {};
+    const subtitle = sample.case_title && sample.case_title !== sample.original_name ? sample.case_title : sample.case_id;
     return `<article class="library-card">
-      <div class="sample-header"><div class="sample-title"><div class="sample-fingerprint">⬡</div><div><h3>${escapeHtml(sample.original_name)}</h3><p>${escapeHtml(sample.case_title || sample.case_id)}</p></div></div>${badge(sample.verdict)}</div>
-      <div class="hash-row"><span class="hash-value">${escapeHtml(sample.sha256)}</span><button class="copy-button" data-copy="${escapeHtml(sample.sha256)}" title="Копировать SHA-256">⧉</button></div>
-      <div class="sample-meta"><span>Размер <strong>${formatBytes(sample.size)}</strong></span><span>Intake <strong>${formatDate(sample.acquired_utc)}</strong></span><span>Дин. анализ <strong>${sample.dynamic_runs?.length || 0}</strong></span></div>
-      <div class="library-path"><span>Файл</span><code>${escapeHtml(sample.workspace_sample_path)}</code></div>
-      ${sample.workspace_report_path ? `<div class="library-path"><span>Отчёт</span><code>${escapeHtml(sample.workspace_report_path)}</code></div>` : ""}
-      <div class="sample-actions"><button class="button small primary" data-open-case="${escapeHtml(sample.case_id)}" data-open-sample="${escapeHtml(sample.sha256)}">Открыть анализ</button><button class="button small ghost" data-attribution="${escapeHtml(sample.sha256)}" data-attribution-case="${escapeHtml(sample.case_id)}">Атрибуция</button>${reports.pdf ? artifactButton(sample.case_id, reports.pdf, "PDF ↗", true) : ""}${reports.docx ? artifactButton(sample.case_id, reports.docx, "DOCX") : ""}${reports.markdown ? artifactButton(sample.case_id, reports.markdown, "Markdown") : ""}${reports.json ? artifactButton(sample.case_id, reports.json, "JSON") : ""}</div>
+      <div class="sample-header"><div class="sample-title"><div class="sample-fingerprint">⬡</div><div><h3>${escapeHtml(sample.original_name)}</h3><p>${escapeHtml(subtitle)}</p></div></div>${badge(sample.verdict)}</div>
+      <div class="hash-row"><span class="hash-value" title="${escapeHtml(sample.sha256)}">${escapeHtml(shortHash(sample.sha256, 24))}</span><button class="copy-button" data-copy="${escapeHtml(sample.sha256)}" title="Копировать SHA-256">⧉</button></div>
+      <div class="sample-meta"><span>Размер <strong>${formatBytes(sample.size)}</strong></span><span>Добавлен <strong>${formatDate(sample.acquired_utc)}</strong></span><span>Запусков <strong>${sample.dynamic_runs?.length || 0}</strong></span></div>
+      <div class="sample-actions"><button class="button small primary" data-open-case="${escapeHtml(sample.case_id)}" data-open-sample="${escapeHtml(sample.sha256)}">Открыть</button>${reports.pdf ? artifactButton(sample.case_id, reports.pdf, "Отчёт", true) : ""}${reports.docx ? artifactButton(sample.case_id, reports.docx, "DOCX") : ""}${reports.markdown ? artifactButton(sample.case_id, reports.markdown, "Markdown") : ""}</div>
     </article>`;
   }).join("");
 }
@@ -804,18 +824,18 @@ function sampleMarkup(sample, caseId, active) {
   const runs = sample.dynamic_runs || [];
   const disabled = active ? "disabled" : "";
   return `<article class="sample-card" data-sample="${escapeHtml(sample.sha256)}">
-    <div class="sample-header"><div class="sample-title"><div class="sample-fingerprint">⬡</div><div><h3>${escapeHtml(sample.original_name || "unnamed")}</h3><p>${escapeHtml(sample.source_description || "Registered sample")}</p></div></div>${badge(verdict)}</div>
-    <div class="hash-row"><span class="hash-value">${escapeHtml(sample.sha256)}</span><button class="copy-button" data-copy="${escapeHtml(sample.sha256)}" title="Копировать SHA-256">⧉</button></div>
-    <div class="sample-meta"><span>Размер <strong>${formatBytes(sample.size)}</strong></span><span>Intake <strong>${formatDate(sample.acquired_utc)}</strong></span><span>Confidence <strong>${escapeHtml(sample.verdict_confidence || "low")}</strong></span><span>Analysis <strong>${escapeHtml(Object.keys(analyses).join(", ") || "—")}</strong></span></div>
+    <div class="sample-header"><div class="sample-title"><div class="sample-fingerprint">⬡</div><div><h3>${escapeHtml(sample.original_name || "без имени")}</h3><p>${escapeHtml(sample.source_description || "Загруженный файл")}</p></div></div>${badge(verdict)}</div>
+    <div class="hash-row"><span class="hash-value" title="${escapeHtml(sample.sha256)}">${escapeHtml(shortHash(sample.sha256, 24))}</span><button class="copy-button" data-copy="${escapeHtml(sample.sha256)}" title="Копировать SHA-256">⧉</button></div>
+    <div class="sample-meta"><span>Размер <strong>${formatBytes(sample.size)}</strong></span><span>Добавлен <strong>${formatDate(sample.acquired_utc)}</strong></span><span>Уверенность <strong>${escapeHtml(sample.verdict_confidence || "low")}</strong></span></div>
     <div class="sample-actions">
-      <button class="button small primary" data-analysis="triage" data-sha="${escapeHtml(sample.sha256)}" ${disabled}>Static triage</button>
-      <button class="button small ghost" data-analysis="iocs" data-sha="${escapeHtml(sample.sha256)}" ${disabled}>IOC strings</button>
-      <button class="button small ghost" data-dynamic="${escapeHtml(sample.sha256)}" ${disabled}>Динамический анализ</button>
-      <button class="button small ghost" data-card="${escapeHtml(sample.sha256)}" ${disabled}>Verdict / карточка</button>
-      ${card?.paths?.pdf ? artifactButton(caseId, card.paths.pdf, "PDF ↗", true) : ""}
-      ${analyses.static_triage?.path ? artifactButton(caseId, analyses.static_triage.path, "triage.json") : ""}
+      <button class="button small primary" data-analysis="triage" data-sha="${escapeHtml(sample.sha256)}" ${disabled}>Проверить файл</button>
+      <button class="button small ghost" data-analysis="iocs" data-sha="${escapeHtml(sample.sha256)}" ${disabled}>Индикаторы</button>
+      <button class="button small ghost" data-dynamic="${escapeHtml(sample.sha256)}" ${disabled}>Песочница</button>
+      <button class="button small ghost" data-card="${escapeHtml(sample.sha256)}" ${disabled}>Отчёт</button>
+      ${card?.paths?.pdf ? artifactButton(caseId, card.paths.pdf, "Открыть отчёт", true) : ""}
+      ${analyses.static_triage?.path ? artifactButton(caseId, analyses.static_triage.path, "Данные проверки") : ""}
     </div>
-    ${runs.length ? `<div class="run-list"><div class="mini-label">ДИНАМИЧЕСКИЙ АНАЛИЗ</div>${runs.slice(-4).reverse().map((run) => `<div class="run-item"><span class="mono">${escapeHtml(run.run_id)}</span>${badge(run.status)}${artifactButton(caseId, run.result_path, "result.json")}</div>`).join("")}</div>` : ""}
+    ${runs.length ? `<div class="run-list"><div class="mini-label">ЗАПУСКИ В ПЕСОЧНИЦЕ</div>${runs.slice(-4).reverse().map((run) => `<div class="run-item"><span class="mono">${escapeHtml(run.run_id)}</span>${badge(run.status)}${artifactButton(caseId, run.result_path, "Результат")}</div>`).join("")}</div>` : ""}
   </article>`;
 }
 
@@ -823,23 +843,23 @@ function renderCase() {
   if (state.route !== "case") return;
   if (state.currentCase && state.caseRenderedSignature === state.caseDataSignature && $("#case-detail").children.length) return;
   if (!state.currentCase) {
-    $("#case-detail").innerHTML = emptyState("Загрузка анализа…", "Получаем метаданные из workspace.");
+    $("#case-detail").innerHTML = emptyState("Загрузка анализа…", "Получаем данные из папки проекта.");
     return;
   }
   const detail = state.currentCase;
   const record = detail.case;
   const samples = record.samples || [];
   const active = detail.active_job_count > 0;
-  const statuses = ["open", "in_progress", "closed", "archived"];
+  const statuses = {open:"Открыт", in_progress:"В работе", closed:"Закрыт", archived:"В архиве"};
   $("#case-detail").innerHTML = `
     <button class="text-button case-back" data-route="analysis">← Все анализы</button>
-    <div class="case-header"><div><div class="eyebrow accent">ANALYSIS WORKSPACE</div><h2>${escapeHtml(record.case_id)}</h2><p>${escapeHtml(record.title || "Без названия")}</p><p>Analyst: ${escapeHtml(record.analyst || "—")} · Created: ${formatDate(record.created_utc)}</p></div>
-      <div class="case-actions">${badge(record.status)}<select data-case-status aria-label="Статус анализа">${statuses.map((status) => `<option value="${status}" ${status === record.status ? "selected" : ""}>${status}</option>`).join("")}</select><button class="button small ghost" data-case-action="verify" ${active ? "disabled" : ""}>Verify</button><button class="button small ghost" data-case-action="summary" ${active ? "disabled" : ""}>Summary</button></div></div>
-    ${active ? `<div class="notice">Выполняется задача анализа. Mutating actions временно заблокированы для защиты manifest.</div>` : ""}
-    <div class="upload-zone" id="upload-zone" tabindex="0" role="button"><strong>Перетащите образец сюда</strong><span>или нажмите для выбора · intake через quarantine · максимум 256 MiB</span><small id="upload-progress"></small><input id="sample-file" type="file" hidden></div>
-    <div class="panel"><div class="panel-header"><div><h3>Образцы <span class="mono">${samples.length}</span></h3><p>Static analysis не исполняет файл на хосте</p></div></div>
+    <div class="case-header"><div><h2>${escapeHtml(record.title || record.case_id)}</h2><p class="mono">${escapeHtml(record.case_id)}</p><p>Аналитик: ${escapeHtml(record.analyst || "—")} · создан ${formatDate(record.created_utc)}</p></div>
+      <div class="case-actions">${badge(record.status)}<select data-case-status aria-label="Статус анализа">${Object.entries(statuses).map(([value, label]) => `<option value="${value}" ${value === record.status ? "selected" : ""}>${label}</option>`).join("")}</select><button class="button small ghost" data-case-action="verify" ${active ? "disabled" : ""}>Проверить целостность</button><button class="button small ghost" data-case-action="summary" ${active ? "disabled" : ""}>Сводка</button></div></div>
+    ${active ? `<div class="notice">Идёт задача анализа. Изменения временно заблокированы.</div>` : ""}
+    <div class="upload-zone" id="upload-zone" tabindex="0" role="button"><strong>Перетащите файл сюда</strong><span>или нажмите, чтобы выбрать · максимум 256 MiB</span><small id="upload-progress"></small><input id="sample-file" type="file" hidden></div>
+    <div class="panel"><div class="panel-header"><div><h3>Образцы <span class="mono">${samples.length}</span></h3><p>Файл не исполняется на этом компьютере</p></div></div>
       <div class="sample-list">${samples.length ? samples.map((sample) => sampleMarkup(sample, record.case_id, active)).join("") : emptyState("Нет образцов", "Загрузите первый файл через область выше.")}</div></div>
-    <div class="panel timeline"><div class="panel-header"><div><h3>Timeline</h3><p>Последние события chain-of-custody</p></div></div>${detail.timeline?.length ? `<div class="table-wrap"><table><thead><tr><th>UTC</th><th>Событие</th><th>Описание</th><th>Evidence</th></tr></thead><tbody>${detail.timeline.slice(-12).reverse().map((event) => `<tr><td class="mono">${formatDate(event.timestamp_utc)}</td><td>${escapeHtml(event.event_type)}</td><td>${escapeHtml(event.description)}</td><td class="mono">${escapeHtml(event.evidence_ref || "—")}</td></tr>`).join("")}</tbody></table></div>` : emptyState("Timeline пуст", "События появятся после intake и analysis.")}</div>`;
+    <div class="panel timeline"><div class="panel-header"><div><h3>История</h3><p>Последние события по образцу</p></div></div>${detail.timeline?.length ? `<div class="table-wrap"><table><thead><tr><th>Время</th><th>Событие</th><th>Описание</th><th>Evidence</th></tr></thead><tbody>${detail.timeline.slice(-12).reverse().map((event) => `<tr><td class="mono">${formatDate(event.timestamp_utc)}</td><td>${escapeHtml(event.event_type)}</td><td>${escapeHtml(event.description)}</td><td class="mono">${escapeHtml(event.evidence_ref || "—")}</td></tr>`).join("")}</tbody></table></div>` : emptyState("История пуста", "События появятся после загрузки и анализа.")}</div>`;
   bindUploadZone();
   state.caseRenderedSignature = state.caseDataSignature;
 }
@@ -857,24 +877,35 @@ function renderRemnux() {
   const isolation = check?.isolation_configured ? "enforced" : prepared?.isolation?.status || "unknown";
   const service = check?.lockdown_service_active;
   const tools = check?.tools || {};
+  const toolCount = Object.values(tools).filter(Boolean).length;
+  const toolTotal = Object.keys(tools).length;
   $("#remnux-overview").innerHTML = `
-    <div class="remnux-hero"><div class="remnux-symbol">◇</div><div><h3>remnux-noble-amd64-virtualbox</h3><p>SSH 127.0.0.1:2222 · Native ELF + Speakeasy PE</p></div><div>${badge(isolation)}</div></div>
-    <div class="remnux-grid"><div>
-      <article class="panel"><div class="panel-header"><div><h3>Backend status</h3><p>${check ? `Last check: ${formatDate(latestCheck.finished_utc)}` : "Нажмите «Проверить» для live status"}</p></div>${check ? badge(check.connected ? "completed" : "failed", check.connected ? "CONNECTED" : "OFFLINE") : ""}</div>
+    <div class="remnux-hero"><div class="remnux-symbol">◇</div><div><h3>Изолированная среда</h3><p>Запуск файлов только внутри REMnux VM. На этом компьютере образец не исполняется.</p></div><div>${badge(isolation, isolation === "enforced" ? "защита включена" : "не подготовлена")}</div></div>
+    <article class="panel"><div class="panel-header"><div><h3>Состояние</h3><p>${check ? `Проверено ${formatDate(latestCheck.finished_utc)}` : "Нажмите «Проверить», чтобы узнать состояние"}</p></div>${check ? badge(check.connected ? "completed" : "failed", check.connected ? "на связи" : "нет связи") : ""}</div>
+      <div class="status-grid">
+        <div><span>Подключение</span><strong>${check ? check.connected ? "есть" : "нет" : "не проверено"}</strong></div>
+        <div><span>Защита сети</span><strong>${isolation === "enforced" ? "включена" : "не настроена"}</strong></div>
+        <div><span>Инструменты</span><strong>${toolTotal ? `${toolCount} из ${toolTotal}` : "не проверены"}</strong></div>
+        <div><span>Запуск PE</span><strong>${check ? check.speakeasy_ok ? "доступен" : "недоступен" : "не проверен"}</strong></div>
+      </div>
+      <div class="notice">${isolation === "enforced" ? "Внешняя сеть для запускаемого файла заблокирована." : "Перед запуском нажмите «Подготовить», чтобы включить сетевую защиту."}</div>
+    </article>
+    <details class="advanced-block">
+      <summary>Технические детали</summary>
+      <div class="remnux-grid"><div>
         <div class="sample-meta"><span>VM <strong>${escapeHtml(check?.vm_state || "unknown")}</strong></span><span>Sudo <strong>${check ? check.sudo_ok : "—"}</strong></span><span>Speakeasy <strong>${check ? check.speakeasy_ok : "—"}</strong></span><span>Lockdown service <strong>${service === undefined ? "—" : service}</strong></span></div>
-        <div class="notice">${isolation === "enforced" ? "MALRE_OUTPUT активен. Новые внешние соединения sandbox user блокируются." : "Перед dynamic run выполните подготовку lockdown."}</div>
-      </article>
-      <article class="panel top-gap"><div class="panel-header"><div><h3>Инструменты VM</h3><p>Доступность через SSH</p></div></div>
-        ${Object.keys(tools).length ? `<div class="tool-grid">${Object.entries(tools).map(([name, ok]) => `<div class="tool-item ${ok ? "ok" : "missing"}"><span>${escapeHtml(name)}</span></div>`).join("")}</div>` : emptyState("Нет live inventory", "Sandbox check получит список инструментов.")}
-      </article>
-    </div><aside>
-      <article class="panel"><div class="panel-header"><div><h3>Runtimes</h3><p>Выбор по magic bytes</p></div></div><div class="runtime-list">
-        <div class="runtime-item"><strong>ELF → NATIVE</strong><p>malre-sandbox, no_new_privs, timeout, strace и PCAP.</p></div>
-        <div class="runtime-item"><strong>MZ / PE → SPEAKEASY</strong><p>Эмуляция Windows API. Не эквивалент native Windows.</p></div>
-        <div class="runtime-item"><strong>OTHER → REFUSE</strong><p>Формат не запускается. Используйте static analysis.</p></div>
-      </div></article>
-      <article class="panel top-gap"><div class="panel-header"><div><h3>Baseline</h3><p>Точка восстановления</p></div></div><div class="notice">MALRE prepared 2026-12-03<br>Snapshot не восстанавливается автоматически.</div></article>
-    </aside></div>`;
+        <div class="panel top-gap"><div class="panel-header"><div><h3>Инструменты VM</h3><p>Доступность через SSH</p></div></div>
+          ${toolTotal ? `<div class="tool-grid">${Object.entries(tools).map(([name, ok]) => `<div class="tool-item ${ok ? "ok" : "missing"}"><span>${escapeHtml(name)}</span></div>`).join("")}</div>` : emptyState("Нет данных", "Выполните проверку песочницы.")}
+        </div>
+      </div><aside>
+        <div class="panel"><div class="panel-header"><div><h3>Типы запуска</h3><p>Определяются по формату файла</p></div></div><div class="runtime-list">
+          <div class="runtime-item"><strong>ELF</strong><p>Нативный запуск с ограничениями и записью событий.</p></div>
+          <div class="runtime-item"><strong>PE</strong><p>Эмуляция Windows API. Не заменяет настоящую Windows.</p></div>
+          <div class="runtime-item"><strong>Другое</strong><p>Не запускается. Доступен только статический анализ.</p></div>
+        </div></div>
+        <div class="panel top-gap"><div class="panel-header"><div><h3>Точка восстановления</h3></div></div><div class="notice">MALRE prepared 2026-12-03<br>Снимок VM не восстанавливается автоматически.</div></div>
+      </aside></div>
+    </details>`;
 }
 
 async function refreshCase() {
@@ -985,10 +1016,6 @@ async function refreshAll({quiet = true} = {}) {
       state.currentCase = null;
       state.caseDataSignature = "";
     }
-    if (!state.activeAnalysis && state.route === "analysis" && state.samples.length) {
-      const latest = state.samples[0];
-      setActiveAnalysis({caseId:latest.case_id, sha256:latest.sha256});
-    }
     if (state.caseId && (state.route === "case" || (state.route === "analysis" && state.activeAnalysis))) await refreshCase();
     for (const job of state.jobs) {
       const previous = state.knownJobStates.get(job.id);
@@ -1012,7 +1039,7 @@ async function refreshAll({quiet = true} = {}) {
 
 async function submitAnalysis(action, sha, extra = {}, options = {}) {
   const analyst = state.currentCase?.case?.analyst || "web-ui";
-  const job = await api("/api/analysis", {method:"POST", json:{action, case_id:state.caseId, sample:sha, analyst, model:selectedModel(), archive_password:$("#archive-password")?.value || "infected", ...extra, permission_mode:state.permissionMode}});
+  const job = await api("/api/analysis", {method:"POST", json:{action, case_id:state.caseId, sample:sha, analyst, model:selectedModel(), ...extra, permission_mode:state.permissionMode}});
   toast(`${jobLabel(action)} добавлено в очередь`, "success", job.id);
   state.route = "analysis";
   navigate("analysis");
@@ -1060,84 +1087,6 @@ function showCard(sha) {
   $("#card-confidence").value = sample?.verdict_confidence || "low";
   $("#card-notes").value = sample?.verdict_notes || "";
   $("#card-dialog").showModal();
-}
-
-function attributionStatusLabel(status) {
-  return {found:"найдено", not_found:"не найдено", requires_key:"нужен ключ", error:"ошибка"}[status] || status;
-}
-
-function renderAttributionRecord(record) {
-  const results = $("#attribution-results");
-  const aiButton = $("#attribution-ai");
-  if (!record) {
-    results.innerHTML = emptyState("Пока нет результатов", "Нажмите «Найти», чтобы проверить SHA-256 в открытых источниках.");
-    aiButton.hidden = true;
-    return;
-  }
-  const cards = (record.providers || []).map((provider) => {
-    const fields = [
-      ["Семейство", provider.family], ["Файл", provider.file_name], ["Тип", provider.file_type],
-      ["Размер", provider.file_size], ["Продукт", provider.product], ["Источник", provider.source],
-      ["Первое наблюдение", provider.first_seen], ["Последнее наблюдение", provider.last_seen],
-      ["Trust", provider.trust], ["Confidence", provider.confidence],
-    ].filter(([, value]) => value !== "" && value !== null && value !== undefined);
-    const tags = (provider.tags || []).map((tag) => `<span class="attribution-tag">${escapeHtml(tag)}</span>`).join("");
-    const iocs = (provider.iocs || []).map((ioc) => `<li><code>${escapeHtml(ioc.value_defanged)}</code><span>${escapeHtml([ioc.type, ioc.threat_type, ioc.confidence ? `${ioc.confidence}%` : ""].filter(Boolean).join(" · "))}</span></li>`).join("");
-    return `<article class="attribution-provider ${escapeHtml(provider.status)}"><div class="attribution-provider-header"><strong>${escapeHtml(provider.provider)}</strong>${badge(provider.status === "found" ? "completed" : provider.status === "error" ? "failed" : "unknown", attributionStatusLabel(provider.status))}</div>${fields.length ? `<dl class="attribution-fields">${fields.map(([label, value]) => `<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd></div>`).join("")}</dl>` : ""}${tags ? `<div class="attribution-tags">${tags}</div>` : ""}${provider.error ? `<p class="attribution-error">${escapeHtml(provider.error)}</p>` : ""}${iocs ? `<details class="attribution-iocs"><summary>Связанные IOC (${provider.iocs.length})</summary><ul>${iocs}</ul></details>` : ""}</article>`;
-  }).join("");
-  results.innerHTML = `<div class="attribution-summary"><strong>Совпадений: ${Number(record.matches || 0)}</strong><span>${formatDate(record.created_utc)}</span></div>${cards}`;
-  aiButton.hidden = false;
-  aiButton.disabled = state.jobs.some((job) => job.case_id === state.attributionCaseID && job.sample_sha256 === state.attributionSHA && job.action !== "chat" && ["queued", "running"].includes(job.state));
-}
-
-async function loadAttribution() {
-  if (!state.attributionCaseID || !state.attributionSHA) return;
-  try {
-    const response = await api(`/api/attribution?case_id=${encodeURIComponent(state.attributionCaseID)}&sample=${encodeURIComponent(state.attributionSHA)}`);
-    $("#attribution-key-status").textContent = response.auth_key_configured ? "Auth-Key сохранён в config/attribution.local.json (не попадает в Evidence и Git)." : "Ключ не настроен. MalwareBazaar и ThreatFox будут пропущены.";
-    renderAttributionRecord(response.record);
-  } catch (error) {
-    toast("Не удалось загрузить атрибуцию", "error", error.message);
-  }
-}
-
-async function showAttribution(sha, caseID = "") {
-  state.attributionSHA = sha;
-  state.attributionCaseID = caseID || state.activeAnalysis?.caseId || state.caseId;
-  $("#attribution-sha").textContent = sha;
-  $("#attribution-auth-key").value = "";
-  $("#attribution-loading").hidden = true;
-  $("#attribution-results").innerHTML = emptyState("Загрузка…", "Получаем сохранённые результаты.");
-  $("#attribution-ai").hidden = true;
-  $("#attribution-dialog").showModal();
-  await loadAttribution();
-}
-
-async function searchAttribution() {
-  if (state.attributionLoading || !state.attributionCaseID || !state.attributionSHA) return;
-  state.attributionLoading = true;
-  const button = $("[data-attribution-search]");
-  button.disabled = true;
-  $("#attribution-loading").hidden = false;
-  try {
-    const response = await api("/api/attribution", {method:"POST", json:{action:"search", case_id:state.attributionCaseID, sample:state.attributionSHA}});
-    renderAttributionRecord(response.record);
-    toast("Поиск завершён", "success", `Совпадений: ${response.record.matches}. Результаты сохранены для AI-анализа.`);
-  } catch (error) {
-    toast("Не удалось выполнить поиск", "error", error.message);
-  } finally {
-    state.attributionLoading = false;
-    button.disabled = false;
-    $("#attribution-loading").hidden = true;
-  }
-}
-
-async function updateAttributionAI() {
-  const caseID = state.attributionCaseID;
-  const sha = state.attributionSHA;
-  $("#attribution-dialog").close();
-  await openAnalysis(caseID, sha);
-  await submitAnalysis("pipeline", sha, {}, {navigateToJobs:false});
 }
 
 const REPORT_ZOOM_LEVELS = [50, 75, 100, 150, 200, 300];
@@ -1338,6 +1287,28 @@ async function uploadSample(file) {
   }
 }
 
+async function saveVirusTotalKey(button) {
+  const card = button.closest(".ai-virustotal");
+  const input = card?.querySelector("[data-virustotal-key-input]");
+  if (!input || !input.value.trim()) {
+    toast("Вставьте VirusTotal API key", "error");
+    input?.focus();
+    return;
+  }
+  button.disabled = true;
+  input.disabled = true;
+  try {
+    const response = await api("/api/virustotal", {method:"POST", json:{action:"save_key", api_key:input.value.trim(), case_id:state.caseId, sample:button.dataset.sample}});
+    input.value = "";
+    toast(response.lookup_pending ? "Ключ сохранён. Lookup будет выполнен при следующем анализе." : "Ключ сохранён. VirusTotal обновлён.", "success");
+    await refreshAll();
+  } catch (error) {
+    toast("Не удалось сохранить VirusTotal key", "error", error.message);
+    button.disabled = false;
+    input.disabled = false;
+  }
+}
+
 async function approveAllPermissions() {
   const requests = state.pendingPermissionRequests.map((item) => ({...item}));
   if (!requests.length) return;
@@ -1361,7 +1332,11 @@ async function approveAllPermissions() {
 
 async function handleClick(event) {
   const route = event.target.closest("[data-route]");
-  if (route) { navigate(route.dataset.route); return; }
+  if (route) {
+    if (route.hasAttribute("data-analysis-home")) { showAnalysisList(); return; }
+    navigate(route.dataset.route);
+    return;
+  }
   const opener = event.target.closest("[data-open-case]");
   if (opener) { await openAnalysis(opener.dataset.openCase, opener.dataset.openSample || ""); return; }
   const closer = event.target.closest("[data-close]");
@@ -1398,8 +1373,9 @@ async function handleClick(event) {
     }
     return;
   }
-  if (action?.dataset.action === "new-case") { $("#case-dialog").showModal(); return; }
   if (event.target.closest("[data-chat-scroll-bottom]")) { scrollChatToBottom(true); return; }
+  const virusTotalKeyButton = event.target.closest("[data-vt-save-key]");
+  if (virusTotalKeyButton) { await saveVirusTotalKey(virusTotalKeyButton); return; }
   if (event.target.closest("[data-permission-all]")) { await approveAllPermissions(); return; }
   const permission = event.target.closest("[data-permission-request]");
   if (permission) {
@@ -1424,18 +1400,6 @@ async function handleClick(event) {
     catch (error) { toast("Не удалось запустить задачу", "error", error.message); analysis.disabled = false; }
     return;
   }
-  if (event.target.closest("[data-attribution-ai]")) { await updateAttributionAI(); return; }
-  if (event.target.closest("[data-attribution-search]")) { await searchAttribution(); return; }
-  if (event.target.closest("[data-attribution-clear-key]")) {
-    try {
-      const response = await api("/api/attribution", {method:"POST", json:{action:"clear_key"}});
-      $("#attribution-key-status").textContent = response.auth_key_configured ? "Используется ключ из MALRE_ABUSECH_AUTH_KEY." : "Локальный ключ удалён.";
-      $("#attribution-auth-key").value = "";
-    } catch (error) { toast("Не удалось удалить ключ", "error", error.message); }
-    return;
-  }
-  const attribution = event.target.closest("[data-attribution]");
-  if (attribution) { await showAttribution(attribution.dataset.attribution, attribution.dataset.attributionCase || ""); return; }
   const dynamic = event.target.closest("[data-dynamic]");
   if (dynamic) { showDynamic(dynamic.dataset.dynamic); return; }
   const card = event.target.closest("[data-card]");
@@ -1496,19 +1460,6 @@ async function handleChange(event) {
 }
 
 function bindForms() {
-  $("#attribution-key-form").addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const input = $("#attribution-auth-key");
-    const submit = event.target.querySelector("[type=submit]");
-    submit.disabled = true;
-    try {
-      await api("/api/attribution", {method:"POST", json:{action:"save_key", auth_key:input.value.trim()}});
-      input.value = "";
-      $("#attribution-key-status").textContent = "Auth-Key сохранён локально и не включается в Evidence или Git.";
-      toast("Auth-Key сохранён", "success");
-    } catch (error) { toast("Не удалось сохранить ключ", "error", error.message); }
-    finally { submit.disabled = false; }
-  });
   const reportContainer = $("#report-page-container");
   reportContainer.addEventListener("wheel", (event) => {
     if (!state.reportPreview) return;
@@ -1579,21 +1530,6 @@ function bindForms() {
     } catch (error) {
       toast("Не удалось сменить workspace", "error", error.message);
     } finally { submit.disabled = false; }
-  });
-  $("#case-form").addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const submit = event.target.querySelector("[type=submit]");
-    submit.disabled = true;
-    try {
-      const result = await api("/api/cases", {method:"POST", json:{title:$("#new-case-title").value, analyst:$("#new-case-analyst").value}});
-      const caseId = result.case.case_id;
-      $("#case-dialog").close();
-      event.target.reset();
-      toast("Анализ создан", "success", caseId);
-      navigate("analysis");
-      await refreshAll();
-    } catch (error) { toast("Не удалось создать анализ", "error", error.message); }
-    finally { submit.disabled = false; }
   });
   $("#dynamic-form").addEventListener("submit", async (event) => {
     event.preventDefault();
