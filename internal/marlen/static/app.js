@@ -976,6 +976,28 @@ function applyReportZoom() {
   $("#report-zoom-in").disabled = state.reportZoom === REPORT_ZOOM_LEVELS.length - 1;
 }
 
+function zoomReportAt(container, nextIndex, clientX, clientY) {
+  let anchor = null;
+  let nearestDistance = Infinity;
+  $$(".pdf-frame", container).forEach((page) => {
+    const rect = page.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const dx = clientX < rect.left ? rect.left - clientX : clientX > rect.right ? clientX - rect.right : 0;
+    const dy = clientY < rect.top ? rect.top - clientY : clientY > rect.bottom ? clientY - rect.bottom : 0;
+    const distance = dx * dx + dy * dy;
+    if (distance < nearestDistance) {
+      nearestDistance = distance;
+      anchor = {page, x:(clientX - rect.left) / rect.width, y:(clientY - rect.top) / rect.height};
+    }
+  });
+  state.reportZoom = nextIndex;
+  applyReportZoom();
+  if (!anchor) return;
+  const rect = anchor.page.getBoundingClientRect();
+  container.scrollLeft += rect.left - (clientX - anchor.x * rect.width);
+  container.scrollTop += rect.top - (clientY - anchor.y * rect.height);
+}
+
 function clearReportObjectUrls() {
   for (const url of state.reportObjectUrls) URL.revokeObjectURL(url);
   state.reportObjectUrls = [];
@@ -1270,18 +1292,7 @@ function bindForms() {
     const oldIndex = state.reportZoom;
     const nextIndex = Math.max(0, Math.min(REPORT_ZOOM_LEVELS.length - 1, oldIndex + (event.deltaY < 0 ? 1 : -1)));
     if (nextIndex === oldIndex) return;
-    const bounds = reportContainer.getBoundingClientRect();
-    const pointerX = event.clientX - bounds.left;
-    const pointerY = event.clientY - bounds.top;
-    const ratio = REPORT_ZOOM_LEVELS[nextIndex] / REPORT_ZOOM_LEVELS[oldIndex];
-    const left = (reportContainer.scrollLeft + pointerX) * ratio - pointerX;
-    const top = (reportContainer.scrollTop + pointerY) * ratio - pointerY;
-    state.reportZoom = nextIndex;
-    applyReportZoom();
-    requestAnimationFrame(() => {
-      reportContainer.scrollLeft = left;
-      reportContainer.scrollTop = top;
-    });
+    zoomReportAt(reportContainer, nextIndex, event.clientX, event.clientY);
   }, {passive:false});
   let pan = null;
   reportContainer.addEventListener("pointerdown", (event) => {
