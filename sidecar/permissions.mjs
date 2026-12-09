@@ -21,8 +21,8 @@ const remnuxReadOnlyActions = [
 
 export function sessionPermissions(value = "always") {
   const mode = normalizePermissionMode(value)
-  const staticEffect = mode === "always" ? "ask" : "allow"
-  const protectedEffect = mode === "never" ? "deny" : "ask"
+  const remnuxEffect = mode === "always" ? "ask" : "allow"
+  const hostMCPEffect = mode === "never" ? "deny" : "ask"
   const rules = [
     { action: "*", resource: "*", effect: "deny" },
     { action: "read", resource: "*", effect: "allow" },
@@ -32,14 +32,14 @@ export function sessionPermissions(value = "always") {
     { action: "read", resource: "*.env.*", effect: "deny" },
     { action: "read", resource: "*remnux.local.json", effect: "deny" },
     { action: "marlen_python", resource: "*", effect: "allow" },
-    { action: "marlen_python_approve", resource: "*", effect: protectedEffect },
+    { action: "marlen_python_approve", resource: "*", effect: remnuxEffect },
     { action: "marlen_unpack", resource: "*", effect: "allow" },
-    { action: "marlen_unpack_approve", resource: "*", effect: protectedEffect },
-    { action: "remnux_*", resource: "*", effect: protectedEffect },
-    ...remnuxReadOnlyActions.map((action) => ({ action, resource: "*", effect: staticEffect })),
-    { action: "ghidra_*", resource: "*", effect: staticEffect },
-    { action: "ghidra-mcp_*", resource: "*", effect: staticEffect },
-    ...reaStaticActions.map((action) => ({ action, resource: "*", effect: staticEffect })),
+    { action: "marlen_unpack_approve", resource: "*", effect: remnuxEffect },
+    { action: "remnux_*", resource: "*", effect: remnuxEffect },
+    ...remnuxReadOnlyActions.map((action) => ({ action, resource: "*", effect: remnuxEffect })),
+    { action: "ghidra_*", resource: "*", effect: hostMCPEffect },
+    { action: "ghidra-mcp_*", resource: "*", effect: hostMCPEffect },
+    ...reaStaticActions.map((action) => ({ action, resource: "*", effect: hostMCPEffect })),
     { action: "ghidra_*debug*", resource: "*", effect: "deny" },
     { action: "ghidra-mcp_*debug*", resource: "*", effect: "deny" },
     { action: "ghidra_*execute*", resource: "*", effect: "deny" },

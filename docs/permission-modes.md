@@ -8,20 +8,19 @@
 
 ## Ask if needed
 
-Read-only static actions получают `allow`: разрешённые REA/Ghidra static operations и узкий список REMnux read-only inspections. Это не разрешение runtime/debug/write/network операций.
+REMnux operations получают `allow`, включая `remnux_run_tool`, AI-authored Python через `marlen_python_approve` и новые unpack strategies через `marlen_unpack_approve`. Изоляция VM, network lockdown, лимиты и schemas продолжают применяться.
 
-`marlen_python_approve`, `marlen_unpack_approve`, `remnux_run_tool` и прочие не-whitelisted или потенциально опасные операции получают `ask`.
+REA/Ghidra/Ghidra MCP выполняются на хосте и получают `ask`. Host-side `read/glob/grep` остаются `allow`; shell/write/network и неизвестные host actions остаются `deny`. Ghidra execute/launch/run/debug всегда `deny`.
 
 ## Never ask
 
-Permission-запросы не отображаются. Read-only static actions получают `allow`, но обязательные approval-операции получают `deny`:
+Permission-запросы не отображаются. REMnux operations получают `allow` на тех же условиях изоляции, а host MCP получают `deny`:
 
-- AI-authored Python через `marlen_python_approve`;
-- новые unpack strategies через `marlen_unpack_approve`;
-- `remnux_run_tool` и другие не-whitelisted действия;
-- execute/launch/run/debug patterns.
+- REA/Ghidra/Ghidra MCP не запускаются;
+- AI-authored Python и unpack strategies выполняются только в REMnux;
+- host shell/write/network и execute/launch/run/debug patterns остаются `deny`.
 
-Этот режим **не является blanket approval** и не обходит SAFETY.md. Он предназначен для read-only анализа; защищённые операции завершатся с ошибкой разрешения вместо скрытого запуска.
+Этот режим **не является blanket approval на хосте** и не обходит SAFETY.md. Он предназначен для автономной работы внутри изолированной REMnux VM без host-side MCP.
 
 ## Реализация
 

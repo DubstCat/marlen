@@ -22,22 +22,28 @@ test("Ask always preserves approval prompts", () => {
   assert.equal(effect(rules, "marlen_unpack_approve"), "ask")
 })
 
-test("Ask if needed allows only read-only static operations automatically", () => {
+test("Ask if needed allows REMnux but asks for host MCP operations", () => {
   const rules = sessionPermissions("needed")
-  assert.equal(effect(rules, "rea_open_binary"), "allow")
+  assert.equal(effect(rules, "rea_open_binary"), "ask")
+  assert.equal(effect(rules, "ghidra_*"), "ask")
   assert.equal(effect(rules, "remnux_analyze_file"), "allow")
-  assert.equal(effect(rules, "marlen_python_approve"), "ask")
-  assert.equal(effect(rules, "marlen_unpack_approve"), "ask")
-  assert.equal(effect(rules, "remnux_*"), "ask")
+  assert.equal(effect(rules, "marlen_python_approve"), "allow")
+  assert.equal(effect(rules, "marlen_unpack_approve"), "allow")
+  assert.equal(effect(rules, "remnux_*"), "allow")
+  assert.equal(effect(rules, "read"), "allow")
+  assert.equal(effect(rules, "*"), "deny")
 })
 
-test("Never ask suppresses prompts but blocks protected operations", () => {
+test("Never ask allows isolated REMnux operations but blocks host MCP prompts", () => {
   const rules = sessionPermissions("never")
-  assert.equal(effect(rules, "rea_open_binary"), "allow")
+  assert.equal(effect(rules, "rea_open_binary"), "deny")
+  assert.equal(effect(rules, "ghidra_*"), "deny")
   assert.equal(effect(rules, "remnux_analyze_file"), "allow")
-  assert.equal(effect(rules, "marlen_python_approve"), "deny")
-  assert.equal(effect(rules, "marlen_unpack_approve"), "deny")
-  assert.equal(effect(rules, "remnux_*"), "deny")
+  assert.equal(effect(rules, "marlen_python_approve"), "allow")
+  assert.equal(effect(rules, "marlen_unpack_approve"), "allow")
+  assert.equal(effect(rules, "remnux_*"), "allow")
   assert.equal(effect(rules, "ghidra_*debug*"), "deny")
   assert.equal(effect(rules, "ghidra-mcp_*run*"), "deny")
+  assert.equal(effect(rules, "read"), "allow")
+  assert.equal(effect(rules, "*"), "deny")
 })

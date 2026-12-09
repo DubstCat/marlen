@@ -48,7 +48,7 @@ Firewall остаётся включён после анализа. Следов
 
 ## AI-authored Python в Sandbox
 
-OpenCode custom agent `marlen` видит прямой tool `marlen_python`, но его вызов не запускает код сам по себе. Handler сначала запрашивает `marlen_python_approve` с ресурсом `case:sample-sha256:script-sha256`. В UI нужно проверить source preview и выбрать `once`; `always` не поддерживается. При `reject` Python process и case artifacts не создаются.
+OpenCode custom agent `marlen` видит прямой tool `marlen_python`, но его вызов не запускает код на хосте. Handler сначала применяет `marlen_python_approve` с ресурсом `case:sample-sha256:script-sha256`. В `Ask always` в UI нужно проверить source preview и выбрать `once`; `always` не поддерживается. В `Ask if needed` и `Never ask` это REMnux permission разрешается автоматически, но network lockdown и все лимиты остаются обязательными. При `reject` или deny Python process и case artifacts не создаются.
 
 Низкоуровневый CLI принимает source как **данные через stdin**:
 
