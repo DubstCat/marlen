@@ -163,6 +163,26 @@
     </form>
   </dialog>
 
+  <dialog id="attribution-dialog" class="modal wide-modal">
+    <div class="modal-body">
+      <div class="modal-header"><div><div class="eyebrow accent">ОТКРЫТАЯ АТТРИБУЦИЯ</div><h2>Поиск по SHA-256</h2></div><button type="button" class="close-button" data-close="attribution-dialog" aria-label="Закрыть">×</button></div>
+      <p class="muted">Внешним сервисам отправляется только хеш. Сам файл не загружается, ссылки из результатов не открываются.</p>
+      <div class="attribution-query"><code id="attribution-sha"></code><button class="button primary" type="button" data-attribution-search>Найти</button></div>
+      <details class="advanced-block attribution-settings">
+        <summary>Доступ к abuse.ch</summary>
+        <form id="attribution-key-form" class="attribution-key-form">
+          <p>Для MalwareBazaar и ThreatFox нужен бесплатный Auth-Key с auth.abuse.ch. CIRCL работает без ключа.</p>
+          <div class="attribution-key-row"><input id="attribution-auth-key" type="password" autocomplete="off" placeholder="abuse.ch Auth-Key" aria-label="abuse.ch Auth-Key"><button class="button small primary" type="submit">Сохранить</button><button class="button small ghost" type="button" data-attribution-clear-key>Удалить</button></div>
+          <small id="attribution-key-status" class="muted"></small>
+        </form>
+      </details>
+      <div id="attribution-loading" class="attribution-loading" hidden><span class="thinking-icon active">◌</span> Ищу открытые упоминания…</div>
+      <div id="attribution-results" class="attribution-results"></div>
+      <div class="notice compact">OSINT — внешний контекст, а не доказательство. Сохранённые результаты будут добавлены в следующий AI-анализ для сверки с локальными Evidence.</div>
+      <div class="modal-actions"><button type="button" class="button ghost" data-close="attribution-dialog">Закрыть</button><button id="attribution-ai" class="button primary" type="button" data-attribution-ai hidden>Обновить AI-анализ</button></div>
+    </div>
+  </dialog>
+
   <dialog id="artifact-dialog" class="modal pdf-modal">
     <div class="modal-body"><div class="modal-header"><div><div class="eyebrow accent">EVIDENCE PREVIEW</div><h2>PDF-карточка</h2></div><button type="button" class="close-button" data-close="artifact-dialog" aria-label="Закрыть">×</button></div><div class="preview-nav"><span id="report-page-label">Страницы…</span><span class="preview-separator"></span><button id="report-zoom-out" class="button small ghost" type="button" aria-label="Уменьшить">−</button><span id="report-zoom-label">100%</span><button id="report-zoom-in" class="button small ghost" type="button" aria-label="Увеличить">+</button><button id="report-zoom-fit" class="button small ghost" type="button">По размеру</button></div><div id="report-page-container" class="report-page-container"><div id="report-pages" class="pdf-pages"></div></div></div>
   </dialog>

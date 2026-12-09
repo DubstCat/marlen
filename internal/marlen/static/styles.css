@@ -451,3 +451,36 @@ select { cursor: pointer; }
 .ai-report-ready strong { color: var(--text); font-size: 14px; }
 .ai-report-ready p { margin: 3px 0 0; color: var(--muted); font-size: 12px; }
 .ai-report-actions { display: flex; flex-wrap: wrap; gap: 7px; }
+
+.attribution-query { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel-soft); }
+.attribution-query code { flex: 1; overflow-wrap: anywhere; font-size: 11px; }
+.attribution-query .button { flex: 0 0 auto; }
+.attribution-settings { margin-top: 12px; }
+.attribution-key-form { padding: 0 16px 16px; }
+.attribution-key-form p { margin: 0 0 12px; font-size: 12px; }
+.attribution-key-row { display: flex; align-items: center; gap: 8px; }
+.attribution-key-row input { flex: 1; min-width: 0; }
+.attribution-key-row small { display: block; margin-top: 8px; }
+.attribution-loading { display: flex; align-items: center; gap: 8px; margin: 14px 0; color: var(--accent); font-size: 13px; }
+.attribution-summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 16px 0 10px; color: var(--muted); font-size: 12px; }
+.attribution-summary strong { color: var(--text); }
+.attribution-provider { margin: 10px 0; padding: 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); }
+.attribution-provider.found { border-color: color-mix(in srgb, var(--accent) 32%, var(--border)); }
+.attribution-provider-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.attribution-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; margin: 0; }
+.attribution-fields div { min-width: 0; }
+.attribution-fields dt { color: var(--faint); font-size: 10px; }
+.attribution-fields dd { margin: 2px 0 0; overflow-wrap: anywhere; color: var(--text); font-size: 12px; }
+.attribution-tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 10px; }
+.attribution-tag { padding: 3px 7px; border-radius: 999px; color: var(--accent); background: var(--accent-soft); font-size: 10px; }
+.attribution-error { margin: 8px 0 0; color: var(--muted); font-size: 12px; }
+.attribution-iocs { margin-top: 10px; }
+.attribution-iocs summary { color: var(--muted); font-size: 12px; cursor: pointer; }
+.attribution-iocs ul { display: grid; gap: 7px; max-height: 260px; overflow: auto; margin: 10px 0 0; padding: 0; list-style: none; }
+.attribution-iocs li { padding: 8px; border-radius: 7px; background: var(--panel-soft); }
+.attribution-iocs li code { display: block; overflow-wrap: anywhere; font-size: 10px; }
+.attribution-iocs li span { display: block; margin-top: 3px; color: var(--faint); font-size: 10px; }
+@media (max-width: 640px) {
+  .attribution-query, .attribution-key-row { align-items: stretch; flex-direction: column; }
+  .attribution-fields { grid-template-columns: 1fr; }
+}

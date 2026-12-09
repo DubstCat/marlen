@@ -36,6 +36,9 @@ const state = {
   reportPreview: null,
   reportObjectUrls: [],
   reportZoom: 2,
+  attributionSHA: "",
+  attributionCaseID: "",
+  attributionLoading: false,
   jobs: [],
   currentCase: null,
   caseDataSignature: "",
@@ -616,6 +619,7 @@ function analysisTracker(sample, caseRecord, jobs) {
     <div class="analysis-primary-actions">
       ${report.pdf ? `<button class="button small ghost" data-artifact-case="${escapeHtml(caseRecord.case_id)}" data-artifact-path="${escapeHtml(report.pdf)}" data-inline="1">Отчёт</button><button class="button small ghost" data-artifact-case="${escapeHtml(caseRecord.case_id)}" data-artifact-path="${escapeHtml(report.pdf)}" data-inline="0">PDF</button>` : ""}
       ${report.docx ? `<button class="button small ghost" data-artifact-case="${escapeHtml(caseRecord.case_id)}" data-artifact-path="${escapeHtml(report.docx)}" data-inline="0">DOCX</button>` : ""}
+      <button class="button small ghost" data-attribution="${escapeHtml(sample.sha256)}">Атрибуция</button>
       <button class="text-button" data-analysis="pipeline" data-sha="${escapeHtml(sample.sha256)}" ${activeJob ? "disabled" : ""}>${aiAnalysis ? "Новый AI-анализ" : "Запустить AI-анализ"}</button>
     </div>
     ${aiChatMarkup(sample, jobs)}
@@ -688,7 +692,7 @@ function renderSamples() {
       <div class="sample-meta"><span>Размер <strong>${formatBytes(sample.size)}</strong></span><span>Intake <strong>${formatDate(sample.acquired_utc)}</strong></span><span>Дин. анализ <strong>${sample.dynamic_runs?.length || 0}</strong></span></div>
       <div class="library-path"><span>Файл</span><code>${escapeHtml(sample.workspace_sample_path)}</code></div>
       ${sample.workspace_report_path ? `<div class="library-path"><span>Отчёт</span><code>${escapeHtml(sample.workspace_report_path)}</code></div>` : ""}
-      <div class="sample-actions"><button class="button small primary" data-open-case="${escapeHtml(sample.case_id)}" data-open-sample="${escapeHtml(sample.sha256)}">Открыть анализ</button>${reports.pdf ? artifactButton(sample.case_id, reports.pdf, "PDF ↗", true) : ""}${reports.docx ? artifactButton(sample.case_id, reports.docx, "DOCX") : ""}${reports.markdown ? artifactButton(sample.case_id, reports.markdown, "Markdown") : ""}${reports.json ? artifactButton(sample.case_id, reports.json, "JSON") : ""}</div>
+      <div class="sample-actions"><button class="button small primary" data-open-case="${escapeHtml(sample.case_id)}" data-open-sample="${escapeHtml(sample.sha256)}">Открыть анализ</button><button class="button small ghost" data-attribution="${escapeHtml(sample.sha256)}" data-attribution-case="${escapeHtml(sample.case_id)}">Атрибуция</button>${reports.pdf ? artifactButton(sample.case_id, reports.pdf, "PDF ↗", true) : ""}${reports.docx ? artifactButton(sample.case_id, reports.docx, "DOCX") : ""}${reports.markdown ? artifactButton(sample.case_id, reports.markdown, "Markdown") : ""}${reports.json ? artifactButton(sample.case_id, reports.json, "JSON") : ""}</div>
     </article>`;
   }).join("");
 }
@@ -963,6 +967,84 @@ function showCard(sha) {
   $("#card-dialog").showModal();
 }
 
+function attributionStatusLabel(status) {
+  return {found:"найдено", not_found:"не найдено", requires_key:"нужен ключ", error:"ошибка"}[status] || status;
+}
+
+function renderAttributionRecord(record) {
+  const results = $("#attribution-results");
+  const aiButton = $("#attribution-ai");
+  if (!record) {
+    results.innerHTML = emptyState("Пока нет результатов", "Нажмите «Найти», чтобы проверить SHA-256 в открытых источниках.");
+    aiButton.hidden = true;
+    return;
+  }
+  const cards = (record.providers || []).map((provider) => {
+    const fields = [
+      ["Семейство", provider.family], ["Файл", provider.file_name], ["Тип", provider.file_type],
+      ["Размер", provider.file_size], ["Продукт", provider.product], ["Источник", provider.source],
+      ["Первое наблюдение", provider.first_seen], ["Последнее наблюдение", provider.last_seen],
+      ["Trust", provider.trust], ["Confidence", provider.confidence],
+    ].filter(([, value]) => value !== "" && value !== null && value !== undefined);
+    const tags = (provider.tags || []).map((tag) => `<span class="attribution-tag">${escapeHtml(tag)}</span>`).join("");
+    const iocs = (provider.iocs || []).map((ioc) => `<li><code>${escapeHtml(ioc.value_defanged)}</code><span>${escapeHtml([ioc.type, ioc.threat_type, ioc.confidence ? `${ioc.confidence}%` : ""].filter(Boolean).join(" · "))}</span></li>`).join("");
+    return `<article class="attribution-provider ${escapeHtml(provider.status)}"><div class="attribution-provider-header"><strong>${escapeHtml(provider.provider)}</strong>${badge(provider.status === "found" ? "completed" : provider.status === "error" ? "failed" : "unknown", attributionStatusLabel(provider.status))}</div>${fields.length ? `<dl class="attribution-fields">${fields.map(([label, value]) => `<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd></div>`).join("")}</dl>` : ""}${tags ? `<div class="attribution-tags">${tags}</div>` : ""}${provider.error ? `<p class="attribution-error">${escapeHtml(provider.error)}</p>` : ""}${iocs ? `<details class="attribution-iocs"><summary>Связанные IOC (${provider.iocs.length})</summary><ul>${iocs}</ul></details>` : ""}</article>`;
+  }).join("");
+  results.innerHTML = `<div class="attribution-summary"><strong>Совпадений: ${Number(record.matches || 0)}</strong><span>${formatDate(record.created_utc)}</span></div>${cards}`;
+  aiButton.hidden = false;
+  aiButton.disabled = state.jobs.some((job) => job.case_id === state.attributionCaseID && job.sample_sha256 === state.attributionSHA && job.action !== "chat" && ["queued", "running"].includes(job.state));
+}
+
+async function loadAttribution() {
+  if (!state.attributionCaseID || !state.attributionSHA) return;
+  try {
+    const response = await api(`/api/attribution?case_id=${encodeURIComponent(state.attributionCaseID)}&sample=${encodeURIComponent(state.attributionSHA)}`);
+    $("#attribution-key-status").textContent = response.auth_key_configured ? "Auth-Key сохранён в config/attribution.local.json (не попадает в Evidence и Git)." : "Ключ не настроен. MalwareBazaar и ThreatFox будут пропущены.";
+    renderAttributionRecord(response.record);
+  } catch (error) {
+    toast("Не удалось загрузить атрибуцию", "error", error.message);
+  }
+}
+
+async function showAttribution(sha, caseID = "") {
+  state.attributionSHA = sha;
+  state.attributionCaseID = caseID || state.activeAnalysis?.caseId || state.caseId;
+  $("#attribution-sha").textContent = sha;
+  $("#attribution-auth-key").value = "";
+  $("#attribution-loading").hidden = true;
+  $("#attribution-results").innerHTML = emptyState("Загрузка…", "Получаем сохранённые результаты.");
+  $("#attribution-ai").hidden = true;
+  $("#attribution-dialog").showModal();
+  await loadAttribution();
+}
+
+async function searchAttribution() {
+  if (state.attributionLoading || !state.attributionCaseID || !state.attributionSHA) return;
+  state.attributionLoading = true;
+  const button = $("[data-attribution-search]");
+  button.disabled = true;
+  $("#attribution-loading").hidden = false;
+  try {
+    const response = await api("/api/attribution", {method:"POST", json:{action:"search", case_id:state.attributionCaseID, sample:state.attributionSHA}});
+    renderAttributionRecord(response.record);
+    toast("Поиск завершён", "success", `Совпадений: ${response.record.matches}. Результаты сохранены для AI-анализа.`);
+  } catch (error) {
+    toast("Не удалось выполнить поиск", "error", error.message);
+  } finally {
+    state.attributionLoading = false;
+    button.disabled = false;
+    $("#attribution-loading").hidden = true;
+  }
+}
+
+async function updateAttributionAI() {
+  const caseID = state.attributionCaseID;
+  const sha = state.attributionSHA;
+  $("#attribution-dialog").close();
+  await openAnalysis(caseID, sha);
+  await submitAnalysis("pipeline", sha, {}, {navigateToJobs:false});
+}
+
 const REPORT_ZOOM_LEVELS = [50, 75, 100, 150, 200, 300];
 const REPORT_ZOOM_CLASSES = REPORT_ZOOM_LEVELS.map((level) => `zoom-${level}`);
 
@@ -1225,6 +1307,18 @@ async function handleClick(event) {
     catch (error) { toast("Не удалось запустить задачу", "error", error.message); analysis.disabled = false; }
     return;
   }
+  if (event.target.closest("[data-attribution-ai]")) { await updateAttributionAI(); return; }
+  if (event.target.closest("[data-attribution-search]")) { await searchAttribution(); return; }
+  if (event.target.closest("[data-attribution-clear-key]")) {
+    try {
+      const response = await api("/api/attribution", {method:"POST", json:{action:"clear_key"}});
+      $("#attribution-key-status").textContent = response.auth_key_configured ? "Используется ключ из MALRE_ABUSECH_AUTH_KEY." : "Локальный ключ удалён.";
+      $("#attribution-auth-key").value = "";
+    } catch (error) { toast("Не удалось удалить ключ", "error", error.message); }
+    return;
+  }
+  const attribution = event.target.closest("[data-attribution]");
+  if (attribution) { await showAttribution(attribution.dataset.attribution, attribution.dataset.attributionCase || ""); return; }
   const dynamic = event.target.closest("[data-dynamic]");
   if (dynamic) { showDynamic(dynamic.dataset.dynamic); return; }
   const card = event.target.closest("[data-card]");
@@ -1285,6 +1379,19 @@ async function handleChange(event) {
 }
 
 function bindForms() {
+  $("#attribution-key-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const input = $("#attribution-auth-key");
+    const submit = event.target.querySelector("[type=submit]");
+    submit.disabled = true;
+    try {
+      await api("/api/attribution", {method:"POST", json:{action:"save_key", auth_key:input.value.trim()}});
+      input.value = "";
+      $("#attribution-key-status").textContent = "Auth-Key сохранён локально и не включается в Evidence или Git.";
+      toast("Auth-Key сохранён", "success");
+    } catch (error) { toast("Не удалось сохранить ключ", "error", error.message); }
+    finally { submit.disabled = false; }
+  });
   const reportContainer = $("#report-page-container");
   reportContainer.addEventListener("wheel", (event) => {
     if (!state.reportPreview) return;

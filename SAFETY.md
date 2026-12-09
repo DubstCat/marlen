@@ -57,6 +57,8 @@ MARLEN sessions запрещают host shell/write/network; host-side `read/glo
 
 UI permission mode `Ask always/Ask if needed/Never ask` разделяет host и REMnux действия. `Ask if needed` автоматически разрешает REMnux, но спрашивает host MCP; `Never ask` автоматически разрешает REMnux и блокирует host MCP без запроса. Ни один режим не выдаёт blanket approval на хосте: shell/write/network остаются deny, а Ghidra execute/launch/run/debug patterns имеют приоритетный deny. Автоматическое REMnux permission не отменяет VM isolation, обязательный network lockdown, лимиты или отдельное подтверждение dynamic action в Web UI.
 
+Открытая атрибуция выполняется только по явному действию пользователя и только по SHA-256 через фиксированные публичные API CIRCL/abuse.ch; sample bytes и инфраструктура из IOC не запрашиваются. Redirects и произвольные URL запрещены, ответы ограничены по размеру и нормализуются в untrusted Evidence с defanged IOC. abuse.ch Auth-Key хранится только в Git-ignored `config/attribution.local.json` или `MALRE_ABUSECH_AUTH_KEY` и не включается в prompt/artefacts. Внешняя атрибуция не является доказательством verdict/family без локальной сверки. Подробнее — `docs/open-attribution.md`.
+
 LLM Guard, если его совместимая версия настроена в `.opencode`, является дополнительным фильтром, но не заменяет изоляцию, проверку инструментов и контроль действий агента.
 
 ## Инцидент
