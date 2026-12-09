@@ -366,10 +366,11 @@ func (l *Legacy) buildPrompt(caseID, sha string) (string, []string, error) {
 - Для packed/installer файлов обязательно используй доступные static REA/Ghidra tools для PE headers, imports, strings/xrefs и unpacking. UPX и installer extraction выполняются только как обработка данных; ни sample, ни его члены не запускай.
 - В deep_analysis укажи unpacker/payload/encryption algorithm/key schedule/key material/addresses только при code-backed подтверждении. Не заявляй алгоритм или ключ по именам EncryptionKDFSalt/RandomXor. Если подтверждения нет, оставь поле пустым.
 - RECURSIVE STATIC ANALYSIS содержит дерево любого входного файла, document/browser-script workers и strategy attempts. Если узел имеет needs_strategy и преобразование можно выразить разрешёнными операциями slice/xor/not/reverse/base64/hex/zlib/deflate/gzip/bzip2/xz/lzma/rc4, используй marlen_unpack с явной output validation. Успешная декларативная стратегия сохраняется в local learned library. Не предполагай параметры или ключи без Evidence.
-- Произвольный новый алгоритм реализуй только через marlen_python в REMnux после approval. Не изменяй host code и не исполняй содержимое образца.
+- Произвольный новый алгоритм реализуй только через marlen_python в REMnux после применения permission mode и обязательного network lockdown. Не изменяй host code и не исполняй содержимое образца.
 - reason пиши предметно по файлу, без общей воды и перечисления невыполненных проверок.
+- Если входной файл ZIP, TRIAGE/STRINGS/IOC описывают только внешний контейнер. reason/summary/deep_analysis формируй по содержимому ARCHIVE ANALYSIS и RECURSIVE STATIC ANALYSIS, а не по ZIP как конечному payload. Для одного основного объекта укажи в deep_analysis.payload его path/sha256/size/type только при совпадении с Evidence; для нескольких объектов перечисли содержимое без произвольного выбора primary.
 
-Образец: %s
+Входной файл / контейнер: %s
 SHA-256: %s
 Размер: %d
 
@@ -602,8 +603,11 @@ func (l *Legacy) analyzeArchive(ctx context.Context, caseID, sha, password strin
 	return nil
 }
 
-func (l *Legacy) analyzeRecursive(ctx context.Context, caseID, sha string) error {
-	_, err := l.runPython(ctx, "analyze-remnux", caseID, sha, "--analyst", "marlen-go")
+func (l *Legacy) analyzeRecursive(ctx context.Context, caseID, sha, archivePassword string) error {
+	if archivePassword == "" {
+		archivePassword = "infected"
+	}
+	_, err := l.runPythonEnv(ctx, []string{"MARLEN_ARCHIVE_PASSWORD=" + archivePassword}, "analyze-remnux", caseID, sha, "--analyst", "marlen-go")
 	return err
 }
 
@@ -641,7 +645,7 @@ func (l *Legacy) staticPipeline(ctx context.Context, caseID, sha string, model M
 	if emit != nil {
 		emit(AIStreamEvent{Time: time.Now().UTC().Format(time.RFC3339), Type: "analysis.recursive.started", Text: "Проверяю файл и вложенные данные"})
 	}
-	if err := l.analyzeRecursive(ctx, caseID, sha); err != nil {
+	if err := l.analyzeRecursive(ctx, caseID, sha, archivePassword); err != nil {
 		if emit != nil {
 			emit(AIStreamEvent{Time: time.Now().UTC().Format(time.RFC3339), Type: "analysis.recursive.failed", Text: "Не удалось проверить файл и вложенные данные", Data: map[string]any{"error": err.Error()}})
 		}

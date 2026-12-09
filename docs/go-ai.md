@@ -43,7 +43,7 @@ Portable сборка: `python tools/build_portable.py --target windows-amd64` �
 2. Python `triage --no-card` собирает формат, entropy, PE и строки.
 3. Python `iocs --no-card` извлекает статические IOC-кандидаты.
 4. Для ZIP Go вызывает `archive-remnux`: 7z в REMnux с паролем `infected` (можно переопределить в UI), безопасные пути, лимиты 1000 members / 1 GiB total / 256 MiB per member, member hashes/types и ограниченные suspicious strings. Raw members не скачиваются и не исполняются.
-5. Go формирует компактный prompt: sample identity, triage (12k), IOC (8k), до 60 suspicious/80 total строк по 512 символов (секция ≤18k), archive (10k) и, при наличии, последний dynamic result (10k); общий budget 48k. Недоверенные строки явно помечаются как данные, а не инструкции. Модели не нужно повторно читать большие исходные файлы без конкретной причины.
+5. Go формирует компактный prompt: sample identity, triage (12k), IOC (8k), до 60 suspicious/80 total строк по 512 символов (секция ≤18k), archive (10k), recursive graph (14k) и, при наличии, последний dynamic result (10k); общий budget 48k. Недоверенные строки явно помечаются как данные, а не инструкции. Для ZIP явно разграничиваются container-scoped triage/strings/IOC и предметный verdict по содержимому archive/recursive Evidence. Модели не нужно повторно читать большие исходные файлы без конкретной причины.
 6. Sidecar вызывает выбранную модель через OpenCode.
 7. Go проверяет JSON: `verdict`, `confidence`, `reason`, `summary`, `family`, `limitations`.
 8. Go записывает `artifacts/static/<sha256>/ai-analysis.json` и вызывает шаблонный DOCX/PDF generator с этим verdict.

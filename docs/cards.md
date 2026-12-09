@@ -46,6 +46,10 @@ python harness.py card CASE-001 <sha256> `
 - состав ZIP, размеры/SHA-256/type членов и конкретные indicators;
 - Evidence index с путями, SHA-256 и размерами.
 
+## Предмет отчёта для ZIP
+
+Для ZIP карточка выбирает содержимое по REMnux `recursive-summary.json`, а при его отсутствии — по инвентарю `archive-analysis.json`. Один основной объект становится `sample` отчёта: его путь, SHA-256/SHA-1/MD5, размер и тип используются в JSON/Markdown/PDF/DOCX. Несколько объектов образуют сводку `content_objects`; их индивидуальные хеши не подменяются хешами контейнера. Внешний ZIP сохраняется отдельно в `container` для provenance, а путь вывода остаётся `report/<outer-sha256>/`. Если содержимое не развёрнуто, `report_scope=archive_container_unresolved` и limitation виден явно.
+
 Отчёт содержит только предметные наблюдения по файлу. Разделы ограничений, следующих шагов и пустого dynamic analysis не выводятся. AI `reason` сохраняется в `verdict_notes`; summary/limitations остаются только в исходном `ai-analysis.json` и не дублируются в PDF/DOCX/MD.
 
 Если verdict меняется, создаётся файл с соответствующим новым именем; предыдущий автоматический отчёт не удаляется автоматически, чтобы не уничтожить историю/работу аналитика. Актуальные пути находятся в `case.json -> samples[].analyses.sample_card.paths` и в событии `sample_card_generated`.

@@ -116,6 +116,87 @@ class SampleCardTests(WorkspaceTestCase):
         self.assertIn("synthetic AES-CTR", document.tables[5].rows[4].cells[1].text)
         self.assertIn("synthetic.js", document.tables[2].rows[1].cells[1].text)
 
+    def test_zip_card_reports_terminal_content_instead_of_container(self):
+        case_dir = self.create_case("CASE-ZIP-CONTENT")
+        sample, _ = self.intake_fixture("CASE-ZIP-CONTENT")
+        static_dir = case_dir / "artifacts" / "static" / sample["sha256"]
+        static_dir.mkdir(parents=True, exist_ok=True)
+        write_json(static_dir / "archive-analysis.json", {
+            "status": "completed",
+            "members": [{"path": "miner", "size": 173314, "sha256": "a" * 64, "file_type": "gzip compressed data"}],
+        })
+        write_json(static_dir / "recursive-summary.json", {
+            "status": "completed",
+            "node_count": 4,
+            "edge_count": 3,
+            "nodes": [
+                {"node_id": "n0", "depth": 0, "name": "miner.zip", "sha256": sample["sha256"], "size": 100, "file_type": {"kind": "zip", "detail": "ZIP-based container"}},
+                {"node_id": "n1", "depth": 1, "name": "miner", "sha256": "a" * 64, "size": 90, "file_type": {"kind": "gzip", "detail": "gzip stream"}},
+                {"node_id": "n2", "depth": 2, "name": "content.tar", "sha256": "b" * 64, "size": 80, "file_type": {"kind": "tar", "detail": "TAR archive"}},
+                {"node_id": "n3", "depth": 3, "name": "tmp/miner.txt", "sha256": "c" * 64, "sha1": "d" * 40, "md5": "e" * 32, "size": 42, "entropy": 4.2, "source": "tar_member", "file_type": {"kind": "script", "detail": "POSIX shell script", "worker": "script"}, "status": "analyzed"},
+            ],
+            "edges": [], "unpack_required": [],
+        })
+        result = generate_sample_card(self.workspace, "CASE-ZIP-CONTENT", sample["sha256"], verdict="suspicious", confidence="high")
+        card = result["card"]
+        self.assertEqual(card["report_scope"], "archive_content")
+        self.assertEqual(card["sample"]["original_name"], "tmp/miner.txt")
+        self.assertEqual(card["sample"]["sha256"], "c" * 64)
+        self.assertEqual(card["container"]["sha256"], sample["sha256"])
+        self.assertEqual(card["static_analysis"]["file_type"], "POSIX shell script")
+        markdown = (Path(result["output_dir"]) / "Карточка ВПО.md").read_text(encoding="utf-8")
+        self.assertIn("tmp/miner.txt", markdown)
+        self.assertIn("ZIP-контейнер", markdown)
+        self.assertNotIn("Тип:** ZIP-based container", markdown)
+        from docx import Document
+        document = Document(Path(result["output_dir"]) / "Карточка ВПО.docx")
+        self.assertIn("tmp/miner.txt", document.paragraphs[1].text)
+        manifest = load_json(case_dir / "case.json")
+        self.assertEqual(manifest["samples"][0]["sha256"], sample["sha256"])
+
+    def test_zip_card_with_multiple_contents_uses_summary(self):
+        case_dir = self.create_case("CASE-ZIP-MULTI")
+        sample, _ = self.intake_fixture("CASE-ZIP-MULTI")
+        static_dir = case_dir / "artifacts" / "static" / sample["sha256"]
+        static_dir.mkdir(parents=True, exist_ok=True)
+        write_json(static_dir / "archive-analysis.json", {"status": "completed", "members": []})
+        write_json(static_dir / "recursive-summary.json", {
+            "status": "completed", "node_count": 3, "edge_count": 2,
+            "nodes": [
+                {"node_id": "n0", "depth": 0, "name": "bundle.zip", "sha256": sample["sha256"], "size": 100, "file_type": {"kind": "zip", "detail": "ZIP-based container"}},
+                {"node_id": "n1", "depth": 1, "name": "one.sh", "sha256": "1" * 64, "size": 10, "source": "zip_member", "file_type": {"kind": "shell_script", "detail": "shell script", "worker": "script"}},
+                {"node_id": "n2", "depth": 1, "name": "two.exe", "sha256": "2" * 64, "size": 20, "source": "zip_member", "file_type": {"kind": "pe", "detail": "PE executable", "worker": "native"}},
+            ], "edges": [], "unpack_required": [],
+        })
+        result = generate_sample_card(self.workspace, "CASE-ZIP-MULTI", sample["sha256"], verdict="unknown", generate_pdf=False)
+        card = result["card"]
+        self.assertEqual(card["report_scope"], "archive_content")
+        self.assertEqual(card["sample"]["sha256"], "")
+        self.assertEqual(card["sample"]["size"], 30)
+        self.assertEqual(len(card["content_objects"]), 2)
+        self.assertIn("2 объекта", card["static_analysis"]["file_type"])
+        markdown = (Path(result["output_dir"]) / "Отчёт.md").read_text(encoding="utf-8")
+        self.assertIn("one.sh", markdown)
+        self.assertIn("two.exe", markdown)
+        from docx import Document
+        document = Document(Path(result["output_dir"]) / "Отчёт.docx")
+        self.assertIn("Содержимое", document.tables[0].rows[1].cells[1].text)
+        self.assertIn("JSON/Markdown", document.tables[0].rows[3].cells[1].text)
+
+    def test_zip_card_falls_back_to_single_archive_member(self):
+        case_dir = self.create_case("CASE-ZIP-FALLBACK")
+        sample, _ = self.intake_fixture("CASE-ZIP-FALLBACK")
+        static_dir = case_dir / "artifacts" / "static" / sample["sha256"]
+        static_dir.mkdir(parents=True, exist_ok=True)
+        write_json(static_dir / "archive-analysis.json", {
+            "status": "completed",
+            "members": [{"path": "payload.exe", "size": 50, "sha256": "f" * 64, "file_type": "PE executable"}],
+        })
+        result = generate_sample_card(self.workspace, "CASE-ZIP-FALLBACK", sample["sha256"], verdict="unknown", generate_pdf=False)
+        self.assertEqual(result["card"]["sample"]["original_name"], "payload.exe")
+        self.assertEqual(result["card"]["sample"]["sha256"], "f" * 64)
+        self.assertEqual(result["card"]["static_analysis"]["file_type"], "PE executable")
+
     def test_dynamic_emulation_is_included_in_card(self):
         case_dir = self.create_case("CASE-DYNAMIC-CARD")
         sample, _ = self.intake_fixture("CASE-DYNAMIC-CARD")

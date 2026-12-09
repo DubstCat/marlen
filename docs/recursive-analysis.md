@@ -6,13 +6,14 @@
 
 ## Evidence graph
 
-Каждый узел `recursive-analysis.json` содержит SHA-256, размер, magic/worker, родителя, операцию происхождения и локальный derived path. `recursive-summary.json` — компактная версия для AI и карточек. Каждый run имеет отдельный `recursive/<run-id>/derived/`, поэтому повторный анализ не перезаписывает прежние read-only Evidence.
+Каждый узел `recursive-analysis.json` содержит SHA-256/SHA-1/MD5, размер, magic/worker, родителя, операцию происхождения и локальный derived path. `recursive-summary.json` — компактная версия для AI и карточек. Каждый run имеет отдельный `recursive/<run-id>/derived/`, поэтому повторный анализ не перезаписывает прежние read-only Evidence. Ошибка скачивания необязательной derived-копии заносится в `download_skipped` и не отменяет гостевой graph; обязательный result.json и проверки хешей остаются обязательными.
 
 Лимиты: 128 узлов, глубина 7, 128 MiB на derived node, 512 MiB суммарно, 48 children на узел. Статусы `analyzed`, `needs_strategy`, `worker_error` и `rejected_limits` разделяются явно. `needs_strategy` не выдаётся за неудачную или успешную распаковку.
 
 ## Автоматические probes
 
-- ZIP/OOXML и доступные 7z/RAR через проверенные static parsers;
+- ZIP/OOXML и доступные 7z/RAR через проверенные static parsers; ZIP encryption обрабатывается с `MALRE_ARCHIVE_PASSWORD` (по умолчанию `infected`) без сохранения пароля в отчёте;
+- TAR через bounded `tarfile` reader только в памяти, с проверкой путей/размеров и без записи членов в filesystem;
 - PE overlay, PNG/JPEG/GIF trailing data;
 - встроенные PE/ELF/PDF/ZIP/gzip/7z по структурным сигнатурам;
 - gzip/bzip2/XZ;
@@ -55,9 +56,9 @@
 
 ## AI iteration
 
-В MARLEN session доступен `marlen_unpack`. Модель может по `needs_strategy` предложить candidate, получить результат, изменить параметры и повторить. Tool требует `marlen_unpack_approve` с решением `once/reject`; в approval видны SHA-256 candidate и его JSON. После успеха стратегия автоматически пополняет local library.
+В MARLEN session доступен `marlen_unpack`. Модель может по `needs_strategy` предложить candidate, получить результат, изменить параметры и повторить. `marlen_unpack_approve` спрашивает `once/reject` в `Ask always` и применяется автоматически для REMnux в `Ask if needed`/`Never ask`; SHA-256 candidate остаётся в provenance, но не выводится отдельной строкой в permission card. После успеха стратегия автоматически пополняет local library.
 
-`marlen_unpack` не исполняет произвольный код. Если нужен новый алгоритм, используется существующий `marlen_python`: отдельный approval, network lockdown и выполнение только в REMnux. Host self-modification и host execution fallback отсутствуют.
+`marlen_unpack` не исполняет произвольный код. Если нужен новый алгоритм, используется существующий `marlen_python`: permission применяется согласно режиму, network lockdown обязателен, выполнение возможно только в REMnux. Host self-modification и host execution fallback отсутствуют.
 
 ## CLI
 

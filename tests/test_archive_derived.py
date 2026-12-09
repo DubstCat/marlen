@@ -405,6 +405,36 @@ class ArchiveDownloadTests(unittest.TestCase):
         self.assertTrue(result["derived_members"][0]["downloaded"])
         self.assertIn(run_id, result["derived_members"][0]["local_path"])
 
+    def test_optional_derived_download_error_preserves_metadata(self):
+        run_id = "20261209T000000000000Z"
+        remote_run = PurePosixPath("/var/tmp/malre-runs") / run_id
+        remote_artifacts = remote_run / "artifacts"
+        digest = "a" * 64
+        remote_result = {
+            "status": "completed",
+            "derived_members": [{
+                "source_path": "tmp/miner.txt", "source_sha256": "b" * 64,
+                "output_path": "derived/derived-000001.bin", "kind": "recursive_derived",
+                "sha256": digest, "size": 42, "status": "exported",
+            }],
+            "artifacts": [],
+        }
+
+        class FailingDerivedSFTP(FakeSFTP):
+            def get(self, remote: str, local: str):
+                if remote.endswith("derived-000001.bin"):
+                    raise OSError(22, "Invalid argument")
+                super().get(remote, local)
+
+        sftp = FailingDerivedSFTP(remote_artifacts, (json.dumps(remote_result) + "\n").encode(), b"x" * 42, 42)
+        case_dir = self.root / "case"
+        output_dir = case_dir / "recursive" / run_id
+        result = _download_archive_run(FakeConnection(sftp), remote_run, output_dir, case_dir, output_dir / "derived")
+        self.assertEqual(result["status"], "completed")
+        self.assertFalse(result["derived_members"][0]["downloaded"])
+        self.assertEqual(result["download_skipped"][0]["reason"], "download_error")
+        self.assertFalse((output_dir / "derived" / "derived-000001.bin.part").exists())
+
     def test_derived_download_uses_short_path_for_windows(self):
         calls = []
 

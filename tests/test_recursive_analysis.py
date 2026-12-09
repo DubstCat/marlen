@@ -7,6 +7,8 @@ import io
 import json
 from pathlib import Path
 import stat
+import struct
+import tarfile
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -38,6 +40,45 @@ def make_zip(members: dict[str, bytes]) -> bytes:
         for name, data in members.items():
             archive.writestr(name, data)
     return output.getvalue()
+
+
+def _zipcrypt(data: bytes, password: bytes, crc: int) -> bytes:
+    table = []
+    for value in range(256):
+        current = value
+        for _ in range(8):
+            current = (current >> 1) ^ (0xEDB88320 if current & 1 else 0)
+        table.append(current)
+
+    def crc_byte(current: int, byte: int) -> int:
+        return (current >> 8) ^ table[(current ^ byte) & 0xFF]
+
+    keys = [0x12345678, 0x23456789, 0x34567890]
+
+    def update(byte: int) -> None:
+        keys[0] = crc_byte(keys[0], byte)
+        keys[1] = ((keys[1] + (keys[0] & 0xFF)) * 134775813 + 1) & 0xFFFFFFFF
+        keys[2] = crc_byte(keys[2], (keys[1] >> 24) & 0xFF)
+
+    for byte in password:
+        update(byte)
+    plaintext = bytes(range(11)) + bytes([(crc >> 24) & 0xFF]) + data
+    encrypted = bytearray()
+    for byte in plaintext:
+        temporary = (keys[2] | 2) & 0xFFFF
+        encrypted.append(byte ^ (((temporary * (temporary ^ 1)) >> 8) & 0xFF))
+        update(byte)
+    return bytes(encrypted)
+
+
+def make_encrypted_stored_zip(name: str, data: bytes, password: bytes = b"infected") -> bytes:
+    filename = name.encode("utf-8")
+    crc = zlib.crc32(data) & 0xFFFFFFFF
+    encrypted = _zipcrypt(data, password, crc)
+    local = struct.pack("<IHHHHHIIIHH", 0x04034B50, 20, 1, 0, 0, 0, crc, len(encrypted), len(data), len(filename), 0) + filename + encrypted
+    central = struct.pack("<IHHHHHHIIIHHHHHII", 0x02014B50, 20, 20, 1, 0, 0, 0, crc, len(encrypted), len(data), len(filename), 0, 0, 0, 0, 0, 0) + filename
+    end = struct.pack("<IHHHHIIH", 0x06054B50, 0, 0, 1, 1, len(central), len(local), 0)
+    return local + central + end
 
 
 class RecursiveAnalysisTests(unittest.TestCase):
@@ -89,6 +130,27 @@ class RecursiveAnalysisTests(unittest.TestCase):
         for node in derived:
             path = self.artifacts / node["output_path"]
             self.assertEqual(stat.S_IMODE(path.stat().st_mode) & 0o222, 0)
+
+    def test_encrypted_zip_gzip_tar_reaches_script_payload(self):
+        script = b"#!/bin/sh\necho synthetic-recursive-fixture\n"
+        tar_buffer = io.BytesIO()
+        with tarfile.open(fileobj=tar_buffer, mode="w") as archive:
+            info = tarfile.TarInfo("tmp/miner.txt")
+            info.size = len(script)
+            archive.addfile(info, io.BytesIO(script))
+        compressed = gzip.compress(tar_buffer.getvalue())
+        packed = make_encrypted_stored_zip("miner", compressed)
+        with zipfile.ZipFile(io.BytesIO(packed)) as archive:
+            self.assertEqual(archive.read("miner", pwd=b"infected"), compressed)
+        result = self.analyze(packed, "miner.zip")
+        self.assertEqual(result["nodes"][0]["analysis"]["decrypted"], ["miner"])
+        payload = next(node for node in result["nodes"] if node["name"] == "tmp/miner.txt")
+        self.assertEqual(payload["sha256"], hashlib.sha256(script).hexdigest())
+        self.assertEqual(payload["sha1"], hashlib.sha1(script).hexdigest())
+        self.assertEqual(payload["md5"], hashlib.md5(script).hexdigest())
+        self.assertEqual(payload["file_type"]["kind"], "script")
+        self.assertTrue({"zip", "gzip", "tar"}.issubset({node["file_type"]["kind"] for node in result["nodes"]}))
+        self.assertFalse(result["member_execution"])
 
     def test_original_name_selects_ooxml_worker_for_remote_sample_bin(self):
         document = make_zip({
