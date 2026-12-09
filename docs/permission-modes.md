@@ -4,19 +4,20 @@
 
 ## Ask always
 
-Текущее поведение: permission-запрос показывается для REA/Ghidra/REMnux, `marlen_python_approve`, `marlen_unpack_approve` и других действий, требующих решения. Решения `once/reject` продолжают работать вручную.
+Permission-запрос показывается для Ghidra/REMnux, `marlen_python_approve`, `marlen_unpack_approve` и других действий, требующих решения. Разрешённые static REA operations получают `allow` без запроса. Решения `once/reject` продолжают работать вручную.
 
 ## Ask if needed
 
 REMnux operations получают `allow`, включая `remnux_run_tool`, AI-authored Python через `marlen_python_approve` и новые unpack strategies через `marlen_unpack_approve`. Изоляция VM, network lockdown, лимиты и schemas продолжают применяться.
 
-REA/Ghidra/Ghidra MCP выполняются на хосте и получают `ask`. Host-side `read/glob/grep` остаются `allow`; shell/write/network и неизвестные host actions остаются `deny`. Ghidra execute/launch/run/debug всегда `deny`.
+Разрешённые static REA operations получают `allow` во всех режимах. Ghidra/Ghidra MCP выполняются на хосте и получают `ask`. Host-side `read/glob/grep` остаются `allow`; shell/write/network и неизвестные host actions остаются `deny`. REA/Ghidra execute/launch/run/debug всегда `deny`.
 
 ## Never ask
 
-Permission-запросы не отображаются. REMnux operations получают `allow` на тех же условиях изоляции, а host MCP получают `deny`:
+Permission-запросы не отображаются. REMnux operations получают `allow` на тех же условиях изоляции, а Ghidra host MCP получают `deny`:
 
-- REA/Ghidra/Ghidra MCP не запускаются;
+- разрешённые static REA operations получают `allow`, но REA execute/launch/run/debug остаются `deny`;
+- Ghidra/Ghidra MCP не запускаются;
 - AI-authored Python и unpack strategies выполняются только в REMnux;
 - host shell/write/network и execute/launch/run/debug patterns остаются `deny`.
 

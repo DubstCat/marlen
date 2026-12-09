@@ -52,6 +52,7 @@ const state = {
   chatDraft: "",
   chatSending: false,
   pendingPermissionIDs: new Set(),
+  pendingPermissionRequests: [],
   scrollToPendingPermission: false,
   knownJobStates: new Map(),
   initialized: false,
@@ -430,15 +431,91 @@ function groupAIEvents(events) {
   return groups;
 }
 
+function markdownInline(value) {
+  return String(value ?? "").split(/(`[^`\n]+`)/g).map((piece) => {
+    if (/^`[^`\n]+`$/.test(piece)) return `<code>${escapeHtml(piece.slice(1, -1))}</code>`;
+    let text = escapeHtml(piece);
+    text = text.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, label, url) => `<span class="md-link">${label}</span> <code class="md-url">${escapeHtml(url).replace(/\./g, "[.]").replace(/:\/\//g, "[://]")}</code>`);
+    text = text.replace(/(^|[^\w])\*\*([^*]+)\*\*(?!\w)/g, (_, prefix, body) => `${prefix}<strong>${body}</strong>`);
+    text = text.replace(/(^|[^\w])__([^_]+)__(?!\w)/g, (_, prefix, body) => `${prefix}<strong>${body}</strong>`);
+    text = text.replace(/(^|[^\w])\*([^*\n]+)\*(?!\w)/g, (_, prefix, body) => `${prefix}<em>${body}</em>`);
+    text = text.replace(/(^|[^\w])_([^_\n]+)_(?!\w)/g, (_, prefix, body) => `${prefix}<em>${body}</em>`);
+    return text;
+  }).join("");
+}
+
+function renderMarkdown(value) {
+  if (!String(value ?? "").trim()) return "";
+  const lines = String(value ?? "").replace(/\r\n?/g, "\n").split("\n");
+  let html = "";
+  let paragraph = [];
+  let listType = "";
+  let listItems = [];
+  let quote = [];
+  let code = null;
+  const flushParagraph = () => {
+    if (!paragraph.length) return;
+    html += `<p>${paragraph.map((line) => markdownInline(line)).join("<br>")}</p>`;
+    paragraph = [];
+  };
+  const flushList = () => {
+    if (!listType) return;
+    html += `<${listType}>${listItems.map((item) => `<li>${markdownInline(item)}</li>`).join("")}</${listType}>`;
+    listType = "";
+    listItems = [];
+  };
+  const flushQuote = () => {
+    if (!quote.length) return;
+    html += `<blockquote>${quote.map((line) => markdownInline(line)).join("<br>")}</blockquote>`;
+    quote = [];
+  };
+  const flush = () => { flushParagraph(); flushList(); flushQuote(); };
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (code !== null) {
+      if (trimmed.startsWith("```")) {
+        html += `<pre><code>${escapeHtml(code.join("\n"))}</code></pre>`;
+        code = null;
+      } else code.push(line);
+      continue;
+    }
+    if (trimmed.startsWith("```")) { flush(); code = []; continue; }
+    if (!trimmed) { flush(); continue; }
+    const heading = trimmed.match(/^(#{1,4})\s+(.+)$/);
+    if (heading) {
+      flush();
+      const level = Math.min(6, heading[1].length + 2);
+      html += `<h${level}>${markdownInline(heading[2])}</h${level}>`;
+      continue;
+    }
+    if (/^(?:-{3,}|\*{3,}|_{3,})$/.test(trimmed)) { flush(); html += "<hr>"; continue; }
+    const bullet = trimmed.match(/^[-+*]\s+(.+)$/);
+    const ordered = trimmed.match(/^\d+[.)]\s+(.+)$/);
+    if (bullet || ordered) {
+      const type = bullet ? "ul" : "ol";
+      if (listType !== type) { flushParagraph(); flushQuote(); flushList(); }
+      listType = type;
+      listItems.push((bullet || ordered)[1]);
+      continue;
+    }
+    const quoted = trimmed.match(/^>\s?(.*)$/);
+    if (quoted) { flushParagraph(); flushList(); quote.push(quoted[1]); continue; }
+    paragraph.push(line);
+  }
+  flush();
+  if (code !== null) html += `<pre><code>${escapeHtml(code.join("\n"))}</code></pre>`;
+  return html;
+}
+
 function renderAIResponse(text) {
   try {
     const normalized = text.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
     const value = JSON.parse(normalized);
     if (value && value.verdict) {
-      return `<div class="ai-final-response">${value.reason ? `<p>${escapeHtml(value.reason)}</p>` : ""}${value.summary ? `<p class="muted">${escapeHtml(value.summary)}</p>` : ""}${value.limitations?.length ? `<details class="ai-response-limitations"><summary>Ограничения анализа</summary><ul>${value.limitations.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul></details>` : ""}</div>`;
+      return `<div class="ai-final-response markdown-body">${value.reason ? renderMarkdown(value.reason) : ""}${value.summary ? `<div class="muted markdown-body">${renderMarkdown(value.summary)}</div>` : ""}${value.limitations?.length ? `<details class="ai-response-limitations"><summary>Ограничения анализа</summary><ul>${value.limitations.map((item) => `<li>${markdownInline(item)}</li>`).join("")}</ul></details>` : ""}</div>`;
     }
   } catch (_) { /* plain text response */ }
-  return `<div class="ai-answer-text">${escapeHtml(text)}</div>`;
+  return `<div class="ai-answer-text markdown-body">${renderMarkdown(text)}</div>`;
 }
 
 function aiDetailText(value) {
@@ -622,7 +699,8 @@ function aiChatMarkup(sample, jobs) {
     return `<article class="ai-chat-turn"><div class="ai-chat-turn-meta">${title} · ${formatDate(job.created_utc)}</div>${preparation}${renderAIChatGroups(groups, job)}${job.error ? `<div class="ai-status-line error"><span>•</span><strong>Ошибка</strong><span>${escapeHtml(job.error.message)}</span></div>` : ""}</article>`;
   }).join("");
   state.pendingPermissionIDs = currentPermissionIDs;
-  const pendingMarkup = pendingPermissions.length ? `<div class="ai-pending-permissions"><div class="ai-pending-permissions-title"><strong>Нужны разрешения (${pendingPermissions.length})</strong><p>Все ожидающие действия собраны здесь, в конце чата.</p></div>${pendingPermissions.map(({group, job, index}) => renderAIGroup(group, index, `pending-${job.id}`, job.id)).join("")}</div>` : "";
+  state.pendingPermissionRequests = pendingPermissions.map(({group, job}) => ({jobID:job.id, requestID:group.id}));
+  const pendingMarkup = pendingPermissions.length ? `<div class="ai-pending-permissions"><div class="ai-pending-permissions-title"><div><strong>Нужны разрешения (${pendingPermissions.length})</strong><p>Все ожидающие действия собраны здесь, в конце чата.</p></div><div class="ai-approve-all"><button class="button primary small" data-permission-all>Разрешить все (${pendingPermissions.length})</button><p>Одноразово разрешить перечисленные статические действия и работу в REMnux; файлы на хосте не запускаются.</p></div></div>${pendingPermissions.map(({group, job, index}) => renderAIGroup(group, index, `pending-${job.id}`, job.id)).join("")}</div>` : "";
   return `<section class="ai-chat"><div class="ai-chat-header"><div><h3>Чат с нейронкой</h3><p>Модель и variant сохраняются. Стартовые Evidence уже в prompt; дальше доступны разрешённые tools.</p></div>${badge(active ? "running" : sessionID ? "ready" : "waiting", statusLabel)}</div><div class="ai-chat-messages" id="ai-chat-messages">${messages || '<div class="ai-system-message"><span class="thinking-icon active">◌</span><div><strong>Файл добавлен</strong><p>Сначала scripts соберут небольшой triage/IOC Evidence, затем здесь начнётся AI-анализ.</p></div></div>'}${pendingMarkup}</div><div class="ai-chat-compose"><div class="ai-chat-input-wrap"><textarea id="chat-input" rows="3" maxlength="8000" placeholder="${analysisActive ? "Дождитесь завершения анализа…" : sessionID ? "Спросите о файле…" : "Чат откроется после подготовки"}" ${!sessionID || active || state.chatSending ? "disabled" : ""}>${escapeHtml(state.chatDraft)}</textarea><button class="chat-send-button" data-chat-send="${escapeHtml(sample.sha256)}" aria-label="Отправить сообщение" title="Отправить" ${!sessionID || active || state.chatSending || !state.chatDraft.trim() ? "disabled" : ""}>↑</button></div><div class="ai-chat-composer-footer"><div class="ai-chat-model-controls"><button id="analysis-model" class="chat-model-button" type="button" data-action="model" aria-haspopup="dialog" aria-label="Модель для AI-анализа">Модель</button><button id="analysis-variant" class="chat-model-button" type="button" data-action="variant" aria-haspopup="dialog" aria-label="Уровень рассуждений">reasoning</button><label class="permission-mode-control" title="Ask always — спрашивать о REMnux и host MCP; Ask if needed — REMnux без запросов, host MCP спрашивать; Never ask — REMnux без запросов, host MCP блокировать"><span>Разрешения</span><select id="permission-mode" data-permission-mode aria-label="Режим permission-запросов"><option value="always" ${state.permissionMode === "always" ? "selected" : ""}>Ask always</option><option value="needed" ${state.permissionMode === "needed" ? "selected" : ""}>Ask if needed</option><option value="never" ${state.permissionMode === "never" ? "selected" : ""}>Never ask</option></select></label></div><span id="model-status"></span><span class="ai-chat-hint">Enter — отправить · Shift+Enter — новая строка</span></div></div><button id="chat-scroll-bottom" class="chat-scroll-bottom" data-chat-scroll-bottom aria-label="К последнему сообщению" title="К последнему сообщению" hidden>↓</button></section>`;
 }
 
@@ -1260,6 +1338,27 @@ async function uploadSample(file) {
   }
 }
 
+async function approveAllPermissions() {
+  const requests = state.pendingPermissionRequests.map((item) => ({...item}));
+  if (!requests.length) return;
+  const button = $("[data-permission-all]");
+  if (button) button.disabled = true;
+  let approved = 0;
+  const failures = [];
+  for (const request of requests) {
+    try {
+      await api("/api/permission", {method:"POST", json:{job_id:request.jobID, request_id:request.requestID, decision:"once"}});
+      approved++;
+    } catch (error) {
+      failures.push(error.message);
+    }
+  }
+  await refreshAll();
+  if (failures.length) toast(`Разрешено: ${approved}/${requests.length}`, "error", failures.join(" · "));
+  else toast(`Разрешены все действия: ${approved}`, "success");
+  if (button) button.disabled = false;
+}
+
 async function handleClick(event) {
   const route = event.target.closest("[data-route]");
   if (route) { navigate(route.dataset.route); return; }
@@ -1301,6 +1400,7 @@ async function handleClick(event) {
   }
   if (action?.dataset.action === "new-case") { $("#case-dialog").showModal(); return; }
   if (event.target.closest("[data-chat-scroll-bottom]")) { scrollChatToBottom(true); return; }
+  if (event.target.closest("[data-permission-all]")) { await approveAllPermissions(); return; }
   const permission = event.target.closest("[data-permission-request]");
   if (permission) {
     const buttons = $$(`[data-permission-request="${CSS.escape(permission.dataset.permissionRequest)}"]`);

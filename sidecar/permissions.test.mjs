@@ -14,9 +14,9 @@ test("permission mode normalization is fail-closed to current behavior", () => {
   assert.equal(normalizePermissionMode("ALWAYS"), "always")
 })
 
-test("Ask always preserves approval prompts", () => {
+test("Ask always preserves approval prompts except static REA", () => {
   const rules = sessionPermissions("always")
-  assert.equal(effect(rules, "rea_open_binary"), "ask")
+  assert.equal(effect(rules, "rea_open_binary"), "allow")
   assert.equal(effect(rules, "remnux_analyze_file"), "ask")
   assert.equal(effect(rules, "marlen_python_approve"), "ask")
   assert.equal(effect(rules, "marlen_unpack_approve"), "ask")
@@ -24,7 +24,7 @@ test("Ask always preserves approval prompts", () => {
 
 test("Ask if needed allows REMnux but asks for host MCP operations", () => {
   const rules = sessionPermissions("needed")
-  assert.equal(effect(rules, "rea_open_binary"), "ask")
+  assert.equal(effect(rules, "rea_open_binary"), "allow")
   assert.equal(effect(rules, "ghidra_*"), "ask")
   assert.equal(effect(rules, "remnux_analyze_file"), "allow")
   assert.equal(effect(rules, "marlen_python_approve"), "allow")
@@ -36,7 +36,7 @@ test("Ask if needed allows REMnux but asks for host MCP operations", () => {
 
 test("Never ask allows isolated REMnux operations but blocks host MCP prompts", () => {
   const rules = sessionPermissions("never")
-  assert.equal(effect(rules, "rea_open_binary"), "deny")
+  assert.equal(effect(rules, "rea_open_binary"), "allow")
   assert.equal(effect(rules, "ghidra_*"), "deny")
   assert.equal(effect(rules, "remnux_analyze_file"), "allow")
   assert.equal(effect(rules, "marlen_python_approve"), "allow")
@@ -44,6 +44,7 @@ test("Never ask allows isolated REMnux operations but blocks host MCP prompts", 
   assert.equal(effect(rules, "remnux_*"), "allow")
   assert.equal(effect(rules, "ghidra_*debug*"), "deny")
   assert.equal(effect(rules, "ghidra-mcp_*run*"), "deny")
+  assert.equal(effect(rules, "rea_*debug*"), "deny")
   assert.equal(effect(rules, "read"), "allow")
   assert.equal(effect(rules, "*"), "deny")
 })
