@@ -45,6 +45,17 @@ func TestSelectPromptStringsIsBounded(t *testing.T) {
 	}
 }
 
+func TestNormalizePermissionMode(t *testing.T) {
+	for input, expected := range map[string]string{
+		"": "always", "always": "always", "needed": "needed", "never": "never",
+		"invalid": "always", "ALWAYS": "always",
+	} {
+		if actual := normalizePermissionMode(input); actual != expected {
+			t.Errorf("normalizePermissionMode(%q)=%q, expected %q", input, actual, expected)
+		}
+	}
+}
+
 func TestValidCaseID(t *testing.T) {
 	valid := []string{"CASE-001", "CASE-20261203-120807-e167b1", "abc_123.test"}
 	for _, value := range valid {

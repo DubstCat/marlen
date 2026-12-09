@@ -341,6 +341,7 @@ func (s *Server) analysis(writer http.ResponseWriter, request *http.Request) err
 		VerdictNotes          string `json:"verdict_notes"`
 		Model                 Model  `json:"model"`
 		ArchivePassword       string `json:"archive_password"`
+		PermissionMode        string `json:"permission_mode"`
 	}
 	if err := decodeJSON(request, &payload); err != nil {
 		return err
@@ -376,11 +377,11 @@ func (s *Server) analysis(writer http.ResponseWriter, request *http.Request) err
 	switch payload.Action {
 	case "pipeline", "triage", "iocs":
 		callback = func(job *Job) (any, error) {
-			return s.legacy.staticPipeline(context.Background(), payload.CaseID, sha, model, payload.ArchivePassword, func(event AIStreamEvent) { s.jobs.AddEvent(job.ID, event) })
+			return s.legacy.staticPipeline(context.Background(), payload.CaseID, sha, model, payload.ArchivePassword, payload.PermissionMode, func(event AIStreamEvent) { s.jobs.AddEvent(job.ID, event) })
 		}
 	case "card":
 		callback = func(job *Job) (any, error) {
-			analysis, err := s.legacy.analyzeAI(context.Background(), payload.CaseID, sha, model, func(event AIStreamEvent) { s.jobs.AddEvent(job.ID, event) })
+			analysis, err := s.legacy.analyzeAI(context.Background(), payload.CaseID, sha, model, payload.PermissionMode, func(event AIStreamEvent) { s.jobs.AddEvent(job.ID, event) })
 			if err != nil {
 				return nil, err
 			}
@@ -401,7 +402,7 @@ func (s *Server) analysis(writer http.ResponseWriter, request *http.Request) err
 			if err != nil {
 				return nil, err
 			}
-			analysis, err := s.legacy.analyzeAI(context.Background(), payload.CaseID, sha, model, func(event AIStreamEvent) { s.jobs.AddEvent(job.ID, event) })
+			analysis, err := s.legacy.analyzeAI(context.Background(), payload.CaseID, sha, model, payload.PermissionMode, func(event AIStreamEvent) { s.jobs.AddEvent(job.ID, event) })
 			if err != nil {
 				return nil, err
 			}
@@ -417,10 +418,11 @@ func (s *Server) analysis(writer http.ResponseWriter, request *http.Request) err
 
 func (s *Server) chat(writer http.ResponseWriter, request *http.Request) error {
 	var payload struct {
-		CaseID  string `json:"case_id"`
-		Sample  string `json:"sample"`
-		Message string `json:"message"`
-		Model   Model  `json:"model"`
+		CaseID         string `json:"case_id"`
+		Sample         string `json:"sample"`
+		Message        string `json:"message"`
+		Model          Model  `json:"model"`
+		PermissionMode string `json:"permission_mode"`
 	}
 	if err := decodeJSON(request, &payload); err != nil {
 		return err
@@ -449,7 +451,7 @@ func (s *Server) chat(writer http.ResponseWriter, request *http.Request) error {
 		return &APIError{Status: 409, Message: "AI-сессия ещё не создана. Дождитесь начала AI-анализа."}
 	}
 	job, err := s.jobs.TrySubmitChat(payload.CaseID, sample.SHA256, sessionID, payload.Message, func(job *Job) (any, error) {
-		return s.legacy.chatAI(context.Background(), sessionID, sample.SHA256, payload.Message, payload.Model, job.ID, func(event AIStreamEvent) { s.jobs.AddEvent(job.ID, event) })
+		return s.legacy.chatAI(context.Background(), sessionID, sample.SHA256, payload.Message, payload.Model, job.ID, payload.PermissionMode, func(event AIStreamEvent) { s.jobs.AddEvent(job.ID, event) })
 	})
 	if err != nil {
 		return &APIError{Status: 409, Message: err.Error()}

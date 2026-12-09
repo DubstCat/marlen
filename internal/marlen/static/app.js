@@ -3,6 +3,12 @@
 const TOKEN_KEY = `malre-token-${location.host}`;
 const ACTIVE_KEY = `marlen-active-analysis-${location.host}`;
 const MODEL_KEY = `marlen-selected-model-${location.host}`;
+const PERMISSION_MODE_KEY = `marlen-permission-mode-${location.host}`;
+let storedPermissionMode = "always";
+try {
+  const saved = localStorage.getItem(PERMISSION_MODE_KEY);
+  if (["always", "needed", "never"].includes(saved)) storedPermissionMode = saved;
+} catch (_) { /* optional storage */ }
 const params = new URLSearchParams(location.search);
 let initialToken = params.get("token") || "";
 try {
@@ -26,6 +32,7 @@ const state = {
   models: [],
   defaultModel: null,
   selectedModel: storedModel,
+  permissionMode: storedPermissionMode,
   reportPreview: null,
   reportObjectUrls: [],
   reportZoom: 2,
@@ -519,7 +526,7 @@ function aiChatMarkup(sample, jobs) {
     const title = job.action === "chat" ? "Сообщение" : job.action === "dynamic" ? "AI после Sandbox" : "Стартовый анализ";
     return `<article class="ai-chat-turn"><div class="ai-chat-turn-meta">${title} · ${formatDate(job.created_utc)}</div>${preparation}${groups.map((group, index) => renderAIGroup(group, index, `chat-${job.id}`, job.id)).join("")}${job.error ? `<div class="ai-status-line error"><span>•</span><strong>Ошибка</strong><span>${escapeHtml(job.error.message)}</span></div>` : ""}</article>`;
   }).join("");
-  return `<section class="ai-chat"><div class="ai-chat-header"><div><h3>Чат с нейронкой</h3><p>Модель и variant сохраняются. Стартовые Evidence уже в prompt; дальше доступны разрешённые tools.</p></div>${badge(sessionID ? active ? "running" : "ready" : "waiting", sessionID ? active ? "отвечает" : "сессия готова" : "подготовка")}</div><div class="ai-chat-messages" id="ai-chat-messages">${messages || '<div class="ai-system-message"><span class="thinking-icon active">◌</span><div><strong>Файл добавлен</strong><p>Сначала scripts соберут небольшой triage/IOC Evidence, затем здесь начнётся AI-анализ.</p></div></div>'}</div><div class="ai-chat-compose"><div class="ai-chat-input-wrap"><textarea id="chat-input" rows="3" maxlength="8000" placeholder="${sessionID ? "Спросите о файле или попросите использовать инструмент…" : "Чат откроется после создания AI-сессии"}" ${!sessionID || active || state.chatSending ? "disabled" : ""}>${escapeHtml(state.chatDraft)}</textarea><button class="chat-send-button" data-chat-send="${escapeHtml(sample.sha256)}" aria-label="Отправить сообщение" title="Отправить" ${!sessionID || active || state.chatSending || !state.chatDraft.trim() ? "disabled" : ""}>↑</button></div><div class="ai-chat-composer-footer"><div class="ai-chat-model-controls"><button id="analysis-model" class="chat-model-button" type="button" data-action="model" aria-haspopup="dialog" aria-label="Модель для AI-анализа">Модель</button><button id="analysis-variant" class="chat-model-button" type="button" data-action="variant" aria-haspopup="dialog" aria-label="Уровень рассуждений">reasoning</button></div><span id="model-status"></span><span class="ai-chat-hint">Enter — отправить · Shift+Enter — новая строка</span></div></div><button id="chat-scroll-bottom" class="chat-scroll-bottom" data-chat-scroll-bottom aria-label="К последнему сообщению" title="К последнему сообщению" hidden>↓</button></section>`;
+  return `<section class="ai-chat"><div class="ai-chat-header"><div><h3>Чат с нейронкой</h3><p>Модель и variant сохраняются. Стартовые Evidence уже в prompt; дальше доступны разрешённые tools.</p></div>${badge(sessionID ? active ? "running" : "ready" : "waiting", sessionID ? active ? "отвечает" : "сессия готова" : "подготовка")}</div><div class="ai-chat-messages" id="ai-chat-messages">${messages || '<div class="ai-system-message"><span class="thinking-icon active">◌</span><div><strong>Файл добавлен</strong><p>Сначала scripts соберут небольшой triage/IOC Evidence, затем здесь начнётся AI-анализ.</p></div></div>'}</div><div class="ai-chat-compose"><div class="ai-chat-input-wrap"><textarea id="chat-input" rows="3" maxlength="8000" placeholder="${sessionID ? "Спросите о файле или попросите использовать инструмент…" : "Чат откроется после создания AI-сессии"}" ${!sessionID || active || state.chatSending ? "disabled" : ""}>${escapeHtml(state.chatDraft)}</textarea><button class="chat-send-button" data-chat-send="${escapeHtml(sample.sha256)}" aria-label="Отправить сообщение" title="Отправить" ${!sessionID || active || state.chatSending || !state.chatDraft.trim() ? "disabled" : ""}>↑</button></div><div class="ai-chat-composer-footer"><div class="ai-chat-model-controls"><button id="analysis-model" class="chat-model-button" type="button" data-action="model" aria-haspopup="dialog" aria-label="Модель для AI-анализа">Модель</button><button id="analysis-variant" class="chat-model-button" type="button" data-action="variant" aria-haspopup="dialog" aria-label="Уровень рассуждений">reasoning</button><label class="permission-mode-control" title="Ask always — запрос для каждого действия; Ask if needed — запрос только для чувствительных действий; Never ask — без запросов, но обязательные approval-операции блокируются"><span>Permissions</span><select id="permission-mode" data-permission-mode aria-label="Режим permission-запросов"><option value="always" ${state.permissionMode === "always" ? "selected" : ""}>Ask always</option><option value="needed" ${state.permissionMode === "needed" ? "selected" : ""}>Ask if needed</option><option value="never" ${state.permissionMode === "never" ? "selected" : ""}>Never ask</option></select></label></div><span id="model-status"></span><span class="ai-chat-hint">Enter — отправить · Shift+Enter — новая строка</span></div></div><button id="chat-scroll-bottom" class="chat-scroll-bottom" data-chat-scroll-bottom aria-label="К последнему сообщению" title="К последнему сообщению" hidden>↓</button></section>`;
 }
 
 function analysisTracker(sample, caseRecord, jobs) {
@@ -829,7 +836,7 @@ async function refreshAll({quiet = true} = {}) {
 
 async function submitAnalysis(action, sha, extra = {}, options = {}) {
   const analyst = state.currentCase?.case?.analyst || "web-ui";
-  const job = await api("/api/analysis", {method:"POST", json:{action, case_id:state.caseId, sample:sha, analyst, model:selectedModel(), archive_password:$("#archive-password")?.value || "infected", ...extra}});
+  const job = await api("/api/analysis", {method:"POST", json:{action, case_id:state.caseId, sample:sha, analyst, model:selectedModel(), archive_password:$("#archive-password")?.value || "infected", ...extra, permission_mode:state.permissionMode}});
   toast(`${jobLabel(action)} добавлено в очередь`, "success", job.id);
   state.route = "analysis";
   navigate("analysis");
@@ -845,7 +852,7 @@ async function sendChat(sha) {
   const button = $("[data-chat-send]");
   if (button) button.disabled = true;
   try {
-    await api("/api/chat", {method:"POST", json:{case_id:active.caseId, sample:sha, message, model:selectedModel()}});
+    await api("/api/chat", {method:"POST", json:{case_id:active.caseId, sample:sha, message, model:selectedModel(), permission_mode:state.permissionMode}});
     state.chatDraft = "";
     toast("Сообщение добавлено в очередь AI-сессии", "success");
     await refreshAll();
@@ -1102,7 +1109,7 @@ async function handleClick(event) {
     buttons.forEach((button) => { button.disabled = true; });
     try {
       await api("/api/permission", {method:"POST", json:{job_id:permission.dataset.permissionJob, request_id:permission.dataset.permissionRequest, decision:permission.dataset.permissionDecision}});
-      toast(permission.dataset.permissionDecision === "once" ? "Python-запуск разрешён один раз" : "Python-запуск отклонён", "success");
+      toast(permission.dataset.permissionDecision === "once" ? "Разрешение выдано один раз" : "Permission request отклонён", "success");
       await refreshAll();
     } catch (error) {
       toast("Не удалось ответить на permission request", "error", error.message);
@@ -1157,6 +1164,18 @@ async function handleClick(event) {
 }
 
 async function handleChange(event) {
+  if (event.target.matches("[data-permission-mode]")) {
+    const mode = ["always", "needed", "never"].includes(event.target.value) ? event.target.value : "always";
+    state.permissionMode = mode;
+    try { localStorage.setItem(PERMISSION_MODE_KEY, mode); } catch (_) { /* optional storage */ }
+    const detail = {
+      always: "Каждое permission-действие будет требовать решение",
+      needed: "Read-only static tools разрешены; чувствительные операции будут спрашивать",
+      never: "Запросы отключены; обязательные approval-операции будут блокироваться",
+    }[mode];
+    toast(`Permission mode: ${event.target.selectedOptions[0].textContent}`, "success", detail);
+    return;
+  }
   if (event.target.matches("[data-case-status]")) {
     try {
       await api(`/api/cases/${encodeURIComponent(state.caseId)}/status`, {method:"POST", json:{status:event.target.value, analyst:state.currentCase.case.analyst || "web-ui", notes:"Changed through Web UI"}});

@@ -55,6 +55,8 @@ MARLEN sessions запрещают host shell/write/network. Настроенн�
 
 `marlen_unpack` не является arbitrary-code execution tool: он принимает только строго валидированную декларативную strategy (`slice`, encoding, compression, XOR/RC4 и явная output validation), выполняет преобразование байтов только в REMnux и требует отдельного `marlen_unpack_approve`. Успешная strategy сохраняется в Git-ignored local library с provenance. Strategy не может содержать Python/shell source, менять host code, отключать лимиты или заменять `marlen_python` для нового произвольного алгоритма.
 
+UI permission mode `Ask always/Ask if needed/Never ask` меняет только показ запросов и read-only static allowlist. Режим `Never ask` не выдаёт blanket approval: обязательные `marlen_python_approve`, `marlen_unpack_approve`, `remnux_run_tool` и execute/launch/run/debug actions получают `deny`. Поэтому отключённые запросы не могут скрыто разрешить произвольный код или runtime execution.
+
 LLM Guard, если его совместимая версия настроена в `.opencode`, является дополнительным фильтром, но не заменяет изоляцию, проверку инструментов и контроль действий агента.
 
 ## Инцидент

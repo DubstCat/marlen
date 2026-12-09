@@ -187,6 +187,10 @@ func (l *Legacy) runSidecar(ctx context.Context, command string, input any) (*si
 }
 
 func (l *Legacy) runSidecarStream(ctx context.Context, input any, emit func(AIStreamEvent)) (*sidecarResponse, error) {
+	if object, ok := input.(map[string]any); ok {
+		mode, _ := object["permissionMode"].(string)
+		object["permissionMode"] = normalizePermissionMode(mode)
+	}
 	payload, err := json.Marshal(input)
 	if err != nil {
 		return nil, err
@@ -264,6 +268,15 @@ func (l *Legacy) runSidecarStream(ctx context.Context, input any, emit func(AISt
 func stringValue(value any) string {
 	text, _ := value.(string)
 	return text
+}
+
+func normalizePermissionMode(value string) string {
+	switch value {
+	case "needed", "never":
+		return value
+	default:
+		return "always"
+	}
 }
 
 func modelValue(value any) Model {
@@ -433,7 +446,7 @@ func selectPromptStrings(data map[string]any) []string {
 	return selected
 }
 
-func (l *Legacy) analyzeAI(ctx context.Context, caseID, sha string, model Model, emit func(AIStreamEvent)) (AIAnalysisRecord, error) {
+func (l *Legacy) analyzeAI(ctx context.Context, caseID, sha string, model Model, permissionMode string, emit func(AIStreamEvent)) (AIAnalysisRecord, error) {
 	if model.ID == "" {
 		model = l.DefaultModel
 	}
@@ -441,7 +454,7 @@ func (l *Legacy) analyzeAI(ctx context.Context, caseID, sha string, model Model,
 	if err != nil {
 		return AIAnalysisRecord{}, err
 	}
-	response, err := l.runSidecarStream(ctx, map[string]any{"prompt": prompt, "model": model, "timeoutMs": 300000, "directory": l.Root, "sampleSHA256": sha}, emit)
+	response, err := l.runSidecarStream(ctx, map[string]any{"prompt": prompt, "model": model, "permissionMode": normalizePermissionMode(permissionMode), "timeoutMs": 300000, "directory": l.Root, "sampleSHA256": sha}, emit)
 	if err != nil {
 		return AIAnalysisRecord{}, fmt.Errorf("OpenCode %s/%s: %w", model.ProviderID, model.ID, err)
 	}
@@ -458,14 +471,14 @@ func (l *Legacy) analyzeAI(ctx context.Context, caseID, sha string, model Model,
 	return record, nil
 }
 
-func (l *Legacy) chatAI(ctx context.Context, sessionID, sha, message string, model Model, requestID string, emit func(AIStreamEvent)) (map[string]any, error) {
+func (l *Legacy) chatAI(ctx context.Context, sessionID, sha, message string, model Model, requestID string, permissionMode string, emit func(AIStreamEvent)) (map[string]any, error) {
 	if sessionID == "" || strings.TrimSpace(message) == "" {
 		return nil, errors.New("sessionID и сообщение обязательны")
 	}
 	if len(message) > 8000 {
 		return nil, errors.New("сообщение превышает 8000 символов")
 	}
-	input := map[string]any{"prompt": message, "sessionID": sessionID, "timeoutMs": 300000, "directory": l.Root, "sampleSHA256": sha, "requestID": requestID}
+	input := map[string]any{"prompt": message, "sessionID": sessionID, "permissionMode": normalizePermissionMode(permissionMode), "timeoutMs": 300000, "directory": l.Root, "sampleSHA256": sha, "requestID": requestID}
 	if model.ID != "" {
 		input["model"] = model
 	}
@@ -558,7 +571,7 @@ func (l *Legacy) analyzeRecursive(ctx context.Context, caseID, sha string) error
 	return err
 }
 
-func (l *Legacy) staticPipeline(ctx context.Context, caseID, sha string, model Model, archivePassword string, emit func(AIStreamEvent)) (map[string]any, error) {
+func (l *Legacy) staticPipeline(ctx context.Context, caseID, sha string, model Model, archivePassword string, permissionMode string, emit func(AIStreamEvent)) (map[string]any, error) {
 	if _, err := l.runPython(ctx, "triage", caseID, sha, "--no-card"); err != nil {
 		return nil, err
 	}
@@ -587,7 +600,7 @@ func (l *Legacy) staticPipeline(ctx context.Context, caseID, sha string, model M
 			return nil, err
 		}
 	}
-	analysis, err := l.analyzeAI(ctx, caseID, sha, model, emit)
+	analysis, err := l.analyzeAI(ctx, caseID, sha, model, permissionMode, emit)
 	if err != nil {
 		return nil, err
 	}

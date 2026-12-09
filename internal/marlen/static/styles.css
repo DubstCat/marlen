@@ -426,3 +426,12 @@ select { cursor: pointer; }
   .sample-actions .button { flex: 1 1 42%; }
   .modal-body { padding: 19px; }
 }
+
+.permission-mode-control { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); }
+.permission-mode-control > span { font-size: 11px; }
+.permission-mode-control select { min-height: 28px; max-width: 142px; padding: 3px 6px; border: 1px solid var(--border); border-radius: 6px; color: var(--text); background: var(--panel); font-size: 11px; }
+.permission-mode-control select:focus { border-color: var(--accent); outline: 2px solid var(--accent-soft); outline-offset: 0; }
+@media (max-width: 640px) {
+  .permission-mode-control { flex-wrap: wrap; }
+  .permission-mode-control select { max-width: 132px; }
+}

@@ -1,0 +1,43 @@
+import test from "node:test"
+import assert from "node:assert/strict"
+import { normalizePermissionMode, sessionPermissions } from "./permissions.mjs"
+
+function effect(rules, action) {
+  return rules.find((rule) => rule.action === action && rule.resource === "*")?.effect
+}
+
+test("permission mode normalization is fail-closed to current behavior", () => {
+  assert.equal(normalizePermissionMode(undefined), "always")
+  assert.equal(normalizePermissionMode("needed"), "needed")
+  assert.equal(normalizePermissionMode("never"), "never")
+  assert.equal(normalizePermissionMode("invalid"), "always")
+  assert.equal(normalizePermissionMode("ALWAYS"), "always")
+})
+
+test("Ask always preserves approval prompts", () => {
+  const rules = sessionPermissions("always")
+  assert.equal(effect(rules, "rea_open_binary"), "ask")
+  assert.equal(effect(rules, "remnux_analyze_file"), "ask")
+  assert.equal(effect(rules, "marlen_python_approve"), "ask")
+  assert.equal(effect(rules, "marlen_unpack_approve"), "ask")
+})
+
+test("Ask if needed allows only read-only static operations automatically", () => {
+  const rules = sessionPermissions("needed")
+  assert.equal(effect(rules, "rea_open_binary"), "allow")
+  assert.equal(effect(rules, "remnux_analyze_file"), "allow")
+  assert.equal(effect(rules, "marlen_python_approve"), "ask")
+  assert.equal(effect(rules, "marlen_unpack_approve"), "ask")
+  assert.equal(effect(rules, "remnux_*"), "ask")
+})
+
+test("Never ask suppresses prompts but blocks protected operations", () => {
+  const rules = sessionPermissions("never")
+  assert.equal(effect(rules, "rea_open_binary"), "allow")
+  assert.equal(effect(rules, "remnux_analyze_file"), "allow")
+  assert.equal(effect(rules, "marlen_python_approve"), "deny")
+  assert.equal(effect(rules, "marlen_unpack_approve"), "deny")
+  assert.equal(effect(rules, "remnux_*"), "deny")
+  assert.equal(effect(rules, "ghidra_*debug*"), "deny")
+  assert.equal(effect(rules, "ghidra-mcp_*run*"), "deny")
+})
