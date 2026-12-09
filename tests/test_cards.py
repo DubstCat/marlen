@@ -197,6 +197,37 @@ class SampleCardTests(WorkspaceTestCase):
         self.assertEqual(result["card"]["sample"]["sha256"], "f" * 64)
         self.assertEqual(result["card"]["static_analysis"]["file_type"], "PE executable")
 
+    def test_ai_deep_analysis_populates_development_and_network(self):
+        case_dir = self.create_case("CASE-AI-DEEP-CARD")
+        sample, _ = self.intake_fixture("CASE-AI-DEEP-CARD")
+        static_dir = case_dir / "artifacts" / "static" / sample["sha256"]
+        static_dir.mkdir(parents=True, exist_ok=True)
+        write_json(static_dir / "ai-analysis.json", {
+            "result": {
+                "deep_analysis": {
+                    "payload": {"type": "PE32 .NET Framework 4.0 AnyCPU DLL, IL-only, ASP.NET System.Web.UI.Page"},
+                    "addresses": {"HttpResponse_Write_il_offset": 102, "HttpResponse_End_il_offset": 108},
+                },
+            },
+        })
+        result = generate_sample_card(self.workspace, "CASE-AI-DEEP-CARD", sample["sha256"], verdict="malicious", confidence="high")
+        card = result["card"]
+        self.assertIn("ASP.NET System.Web.UI.Page", card["deep_analysis"]["payload"]["type"])
+        markdown = (Path(result["output_dir"]) / "Карточка ВПО.md").read_text(encoding="utf-8")
+        self.assertIn("Средства разработки:** ASP.NET", markdown)
+        self.assertIn("Сетевое взаимодействие:**", markdown)
+        self.assertIn("HttpResponse.Write", markdown)
+        from docx import Document
+        document = Document(Path(result["output_dir"]) / "Карточка ВПО.docx")
+        development = document.tables[1].rows[2].cells[2].text
+        network = document.tables[4].rows[2].cells[1].text
+        self.assertIn("ASP.NET", development)
+        self.assertIn(".NET Framework 4.0", development)
+        self.assertIn("System.Web.UI.Page", development)
+        self.assertIn("HttpResponse.Write", network)
+        self.assertIn("Response.End", network)
+        self.assertIn("статические IL-действия", network)
+
     def test_dynamic_emulation_is_included_in_card(self):
         case_dir = self.create_case("CASE-DYNAMIC-CARD")
         sample, _ = self.intake_fixture("CASE-DYNAMIC-CARD")

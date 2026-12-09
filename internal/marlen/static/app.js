@@ -51,6 +51,8 @@ const state = {
   autoIntake: false,
   chatDraft: "",
   chatSending: false,
+  pendingPermissionIDs: new Set(),
+  scrollToPendingPermission: false,
   knownJobStates: new Map(),
   initialized: false,
 };
@@ -492,6 +494,7 @@ function renderAIChatGroups(groups, job) {
   const details = [];
   let responseStarted = false;
   groups.forEach((group, index) => {
+    if (group.kind === "permission" && group.status === "pending") return;
     const transientStatus = group.kind === "status" && !group.stage && ["session.execution.started", "session.execution.succeeded", "session.status"].includes(group.type);
     if (transientStatus && !running) return;
     const html = renderAIGroup(group, index, `chat-${job.id}`, job.id);
@@ -557,7 +560,10 @@ function restoreAILiveView(view, running) {
         else item.open = typeof saved === "object" ? saved.open : saved;
       });
     }
-    if (!view || view.chatFollow) scrollChatToBottom();
+    if (state.scrollToPendingPermission) {
+      state.scrollToPendingPermission = false;
+      scrollChatToBottom(true);
+    } else if (!view || view.chatFollow) scrollChatToBottom();
     else window.scrollTo({top:view.chatScrollTop, behavior:"auto"});
   }
   if (view?.chatFocus) {
@@ -593,10 +599,19 @@ function aiChatMarkup(sample, jobs) {
   const chatActive = conversation.some((job) => job.action === "chat" && ["queued", "running"].includes(job.state));
   const active = analysisActive || chatActive;
   const statusLabel = chatActive ? "отвечаю" : analysisActive ? "анализирую файл" : sessionID ? "готов к вопросам" : "подготовка";
+  const pendingPermissions = [];
+  const currentPermissionIDs = new Set();
   const messages = conversation.map((job) => {
     const groups = groupAIEvents(job.events || []);
     if (job.result?.status === "rejected") groups.forEach((group) => { if (group.kind === "permission" && group.status === "pending") group.status = "reject"; });
     if (job.result?.text && !groups.some((group) => group.kind === "answer")) groups.push({kind:"answer", text:job.result.text});
+    groups.forEach((group, index) => {
+      if (group.kind !== "permission" || group.status !== "pending") return;
+      const id = `${job.id}:${group.id}`;
+      currentPermissionIDs.add(id);
+      if (!state.pendingPermissionIDs.has(id)) state.scrollToPendingPermission = true;
+      pendingPermissions.push({group, job, index});
+    });
     let preparation = "";
     if (!groups.length && job.action !== "chat") {
       const analyses = sample.analyses || {};
@@ -606,7 +621,9 @@ function aiChatMarkup(sample, jobs) {
     const title = job.action === "chat" ? "Сообщение" : job.action === "dynamic" ? "AI после Sandbox" : "Стартовый анализ";
     return `<article class="ai-chat-turn"><div class="ai-chat-turn-meta">${title} · ${formatDate(job.created_utc)}</div>${preparation}${renderAIChatGroups(groups, job)}${job.error ? `<div class="ai-status-line error"><span>•</span><strong>Ошибка</strong><span>${escapeHtml(job.error.message)}</span></div>` : ""}</article>`;
   }).join("");
-  return `<section class="ai-chat"><div class="ai-chat-header"><div><h3>Чат с нейронкой</h3><p>Модель и variant сохраняются. Стартовые Evidence уже в prompt; дальше доступны разрешённые tools.</p></div>${badge(active ? "running" : sessionID ? "ready" : "waiting", statusLabel)}</div><div class="ai-chat-messages" id="ai-chat-messages">${messages || '<div class="ai-system-message"><span class="thinking-icon active">◌</span><div><strong>Файл добавлен</strong><p>Сначала scripts соберут небольшой triage/IOC Evidence, затем здесь начнётся AI-анализ.</p></div></div>'}</div><div class="ai-chat-compose"><div class="ai-chat-input-wrap"><textarea id="chat-input" rows="3" maxlength="8000" placeholder="${analysisActive ? "Дождитесь завершения анализа…" : sessionID ? "Спросите о файле…" : "Чат откроется после подготовки"}" ${!sessionID || active || state.chatSending ? "disabled" : ""}>${escapeHtml(state.chatDraft)}</textarea><button class="chat-send-button" data-chat-send="${escapeHtml(sample.sha256)}" aria-label="Отправить сообщение" title="Отправить" ${!sessionID || active || state.chatSending || !state.chatDraft.trim() ? "disabled" : ""}>↑</button></div><div class="ai-chat-composer-footer"><div class="ai-chat-model-controls"><button id="analysis-model" class="chat-model-button" type="button" data-action="model" aria-haspopup="dialog" aria-label="Модель для AI-анализа">Модель</button><button id="analysis-variant" class="chat-model-button" type="button" data-action="variant" aria-haspopup="dialog" aria-label="Уровень рассуждений">reasoning</button><label class="permission-mode-control" title="Ask always — спрашивать о REMnux и host MCP; Ask if needed — REMnux без запросов, host MCP спрашивать; Never ask — REMnux без запросов, host MCP блокировать"><span>Разрешения</span><select id="permission-mode" data-permission-mode aria-label="Режим permission-запросов"><option value="always" ${state.permissionMode === "always" ? "selected" : ""}>Ask always</option><option value="needed" ${state.permissionMode === "needed" ? "selected" : ""}>Ask if needed</option><option value="never" ${state.permissionMode === "never" ? "selected" : ""}>Never ask</option></select></label></div><span id="model-status"></span><span class="ai-chat-hint">Enter — отправить · Shift+Enter — новая строка</span></div></div><button id="chat-scroll-bottom" class="chat-scroll-bottom" data-chat-scroll-bottom aria-label="К последнему сообщению" title="К последнему сообщению" hidden>↓</button></section>`;
+  state.pendingPermissionIDs = currentPermissionIDs;
+  const pendingMarkup = pendingPermissions.length ? `<div class="ai-pending-permissions"><div class="ai-pending-permissions-title"><strong>Нужны разрешения (${pendingPermissions.length})</strong><p>Все ожидающие действия собраны здесь, в конце чата.</p></div>${pendingPermissions.map(({group, job, index}) => renderAIGroup(group, index, `pending-${job.id}`, job.id)).join("")}</div>` : "";
+  return `<section class="ai-chat"><div class="ai-chat-header"><div><h3>Чат с нейронкой</h3><p>Модель и variant сохраняются. Стартовые Evidence уже в prompt; дальше доступны разрешённые tools.</p></div>${badge(active ? "running" : sessionID ? "ready" : "waiting", statusLabel)}</div><div class="ai-chat-messages" id="ai-chat-messages">${messages || '<div class="ai-system-message"><span class="thinking-icon active">◌</span><div><strong>Файл добавлен</strong><p>Сначала scripts соберут небольшой triage/IOC Evidence, затем здесь начнётся AI-анализ.</p></div></div>'}${pendingMarkup}</div><div class="ai-chat-compose"><div class="ai-chat-input-wrap"><textarea id="chat-input" rows="3" maxlength="8000" placeholder="${analysisActive ? "Дождитесь завершения анализа…" : sessionID ? "Спросите о файле…" : "Чат откроется после подготовки"}" ${!sessionID || active || state.chatSending ? "disabled" : ""}>${escapeHtml(state.chatDraft)}</textarea><button class="chat-send-button" data-chat-send="${escapeHtml(sample.sha256)}" aria-label="Отправить сообщение" title="Отправить" ${!sessionID || active || state.chatSending || !state.chatDraft.trim() ? "disabled" : ""}>↑</button></div><div class="ai-chat-composer-footer"><div class="ai-chat-model-controls"><button id="analysis-model" class="chat-model-button" type="button" data-action="model" aria-haspopup="dialog" aria-label="Модель для AI-анализа">Модель</button><button id="analysis-variant" class="chat-model-button" type="button" data-action="variant" aria-haspopup="dialog" aria-label="Уровень рассуждений">reasoning</button><label class="permission-mode-control" title="Ask always — спрашивать о REMnux и host MCP; Ask if needed — REMnux без запросов, host MCP спрашивать; Never ask — REMnux без запросов, host MCP блокировать"><span>Разрешения</span><select id="permission-mode" data-permission-mode aria-label="Режим permission-запросов"><option value="always" ${state.permissionMode === "always" ? "selected" : ""}>Ask always</option><option value="needed" ${state.permissionMode === "needed" ? "selected" : ""}>Ask if needed</option><option value="never" ${state.permissionMode === "never" ? "selected" : ""}>Never ask</option></select></label></div><span id="model-status"></span><span class="ai-chat-hint">Enter — отправить · Shift+Enter — новая строка</span></div></div><button id="chat-scroll-bottom" class="chat-scroll-bottom" data-chat-scroll-bottom aria-label="К последнему сообщению" title="К последнему сообщению" hidden>↓</button></section>`;
 }
 
 function analysisTracker(sample, caseRecord, jobs) {

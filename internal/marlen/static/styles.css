@@ -306,6 +306,11 @@ td strong { color: var(--text); font-weight: 600; }
 .ai-permission code { overflow-wrap: anywhere; }
 .ai-permission pre { max-height: 280px; overflow: auto; padding: 10px; background: var(--panel); white-space: pre-wrap; word-break: break-word; font: 10px/1.5 var(--mono); }
 .ai-permission-actions { display: flex; gap: 8px; margin-top: 11px; }
+.ai-pending-permissions { scroll-margin: 24px; margin: 14px 0; padding: 12px; border: 1px solid #e6c77a; border-radius: 12px; background: #fffaf0; }
+.ai-pending-permissions-title { margin-bottom: 10px; }
+.ai-pending-permissions-title strong { font-size: 15px; }
+.ai-pending-permissions-title p { margin: 3px 0 0; color: var(--muted); font-size: 12px; }
+.ai-pending-permissions .ai-permission:last-child { margin-bottom: 0; }
 .brief-card { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; margin: 13px 0 17px; }
 .brief-main { display: flex; align-items: center; gap: 13px; min-width: 0; }
 .brief-main h2 { overflow-wrap: anywhere; margin: 4px 0 3px; font-size: 20px; }
