@@ -446,13 +446,21 @@ func selectPromptStrings(data map[string]any) []string {
 	return selected
 }
 
-func (l *Legacy) analyzeAI(ctx context.Context, caseID, sha string, model Model, permissionMode string, emit func(AIStreamEvent)) (AIAnalysisRecord, error) {
+func (l *Legacy) analyzeAI(ctx context.Context, caseID, sha string, model Model, permissionMode string, emit func(AIStreamEvent)) (record AIAnalysisRecord, err error) {
 	if model.ID == "" {
 		model = l.DefaultModel
 	}
 	prompt, evidence, err := l.buildPrompt(caseID, sha)
 	if err != nil {
 		return AIAnalysisRecord{}, err
+	}
+	if emit != nil {
+		emit(AIStreamEvent{Time: time.Now().UTC().Format(time.RFC3339), Type: "analysis.ai.started", Text: "Модель анализирует файл…"})
+		defer func() {
+			if err != nil {
+				emit(AIStreamEvent{Time: time.Now().UTC().Format(time.RFC3339), Type: "analysis.ai.failed", Text: "Не удалось получить ответ модели", Data: map[string]any{"error": err.Error()}})
+			}
+		}()
 	}
 	response, err := l.runSidecarStream(ctx, map[string]any{"prompt": prompt, "model": model, "permissionMode": normalizePermissionMode(permissionMode), "timeoutMs": 300000, "directory": l.Root, "sampleSHA256": sha}, emit)
 	if err != nil {
@@ -463,10 +471,13 @@ func (l *Legacy) analyzeAI(ctx context.Context, caseID, sha string, model Model,
 		return AIAnalysisRecord{}, err
 	}
 	digest := sha256.Sum256([]byte(prompt))
-	record := AIAnalysisRecord{SchemaVersion: 1, GeneratedUTC: time.Now().UTC(), Engine: "OpenCode SDK @opencode/client 2.4.4", Model: model, CaseID: caseID, SampleSHA256: sha, Result: result, RawText: response.Text, Evidence: evidence, PromptSHA256: hex.EncodeToString(digest[:]), SessionID: response.SessionID}
+	record = AIAnalysisRecord{SchemaVersion: 1, GeneratedUTC: time.Now().UTC(), Engine: "OpenCode SDK @opencode/client 2.4.4", Model: model, CaseID: caseID, SampleSHA256: sha, Result: result, RawText: response.Text, Evidence: evidence, PromptSHA256: hex.EncodeToString(digest[:]), SessionID: response.SessionID}
 	output := filepath.Join(l.Root, "cases", caseID, "artifacts", "static", sha, "ai-analysis.json")
 	if err := writeJSONAtomic(output, record); err != nil {
 		return AIAnalysisRecord{}, err
+	}
+	if emit != nil {
+		emit(AIStreamEvent{Time: time.Now().UTC().Format(time.RFC3339), Type: "analysis.ai.completed", Text: "Ответ модели получен"})
 	}
 	return record, nil
 }
@@ -517,10 +528,18 @@ func parseAIResult(text string) (AIResult, error) {
 	return result, nil
 }
 
-func (l *Legacy) generateCard(ctx context.Context, caseID, sha string, analysis AIAnalysisRecord) error {
+func (l *Legacy) generateCard(ctx context.Context, caseID, sha string, analysis AIAnalysisRecord, emit func(AIStreamEvent)) (err error) {
+	if emit != nil {
+		emit(AIStreamEvent{Time: time.Now().UTC().Format(time.RFC3339), Type: "analysis.report.started", Text: "Собираю отчёт…"})
+		defer func() {
+			if err != nil {
+				emit(AIStreamEvent{Time: time.Now().UTC().Format(time.RFC3339), Type: "analysis.report.failed", Text: "Не удалось собрать отчёт", Data: map[string]any{"error": err.Error()}})
+			}
+		}()
+	}
 	notes := analysis.Result.Reason
 	analyst := fmt.Sprintf("OpenCode SDK: %s/%s", analysis.Model.ProviderID, analysis.Model.ID)
-	_, err := l.runPython(ctx, "card", caseID, sha, "--verdict", analysis.Result.Verdict, "--confidence", analysis.Result.Confidence, "--analyst", analyst, "--verdict-notes", notes)
+	_, err = l.runPython(ctx, "card", caseID, sha, "--verdict", analysis.Result.Verdict, "--confidence", analysis.Result.Confidence, "--analyst", analyst, "--verdict-notes", notes)
 	if err != nil {
 		return err
 	}
@@ -541,7 +560,24 @@ func (l *Legacy) generateCard(ctx context.Context, caseID, sha string, analysis 
 			}
 		}
 	}
-	return l.saveCase(manifest)
+	if err := l.saveCase(manifest); err != nil {
+		return err
+	}
+	if emit != nil {
+		paths := map[string]any{}
+		for index := range manifest.Samples {
+			if manifest.Samples[index].SHA256 != sha {
+				continue
+			}
+			if card, ok := manifest.Samples[index].Analyses["sample_card"].(map[string]any); ok {
+				if reportPaths, ok := card["paths"].(map[string]any); ok {
+					paths = reportPaths
+				}
+			}
+		}
+		emit(AIStreamEvent{Time: time.Now().UTC().Format(time.RFC3339), Type: "analysis.report.completed", Text: "Отчёт готов", Data: map[string]any{"caseID": caseID, "sha256": sha, "paths": paths}})
+	}
+	return nil
 }
 
 func (l *Legacy) analyzeArchive(ctx context.Context, caseID, sha, password string) error {
@@ -572,11 +608,27 @@ func (l *Legacy) analyzeRecursive(ctx context.Context, caseID, sha string) error
 }
 
 func (l *Legacy) staticPipeline(ctx context.Context, caseID, sha string, model Model, archivePassword string, permissionMode string, emit func(AIStreamEvent)) (map[string]any, error) {
+	if emit != nil {
+		emit(AIStreamEvent{Time: time.Now().UTC().Format(time.RFC3339), Type: "analysis.triage.started", Text: "Определяю формат и базовые свойства файла"})
+	}
 	if _, err := l.runPython(ctx, "triage", caseID, sha, "--no-card"); err != nil {
+		if emit != nil {
+			emit(AIStreamEvent{Time: time.Now().UTC().Format(time.RFC3339), Type: "analysis.triage.failed", Text: "Не удалось определить свойства файла", Data: map[string]any{"error": err.Error()}})
+		}
 		return nil, err
 	}
+	if emit != nil {
+		emit(AIStreamEvent{Time: time.Now().UTC().Format(time.RFC3339), Type: "analysis.triage.completed", Text: "Формат и базовые свойства файла определены"})
+		emit(AIStreamEvent{Time: time.Now().UTC().Format(time.RFC3339), Type: "analysis.iocs.started", Text: "Проверяю индикаторы в файле"})
+	}
 	if _, err := l.runPython(ctx, "iocs", caseID, sha, "--no-card"); err != nil {
+		if emit != nil {
+			emit(AIStreamEvent{Time: time.Now().UTC().Format(time.RFC3339), Type: "analysis.iocs.failed", Text: "Не удалось проверить индикаторы", Data: map[string]any{"error": err.Error()}})
+		}
 		return nil, err
+	}
+	if emit != nil {
+		emit(AIStreamEvent{Time: time.Now().UTC().Format(time.RFC3339), Type: "analysis.iocs.completed", Text: "Проверка индикаторов завершена"})
 	}
 	manifest, err := l.loadCase(caseID)
 	if err != nil {
@@ -587,24 +639,36 @@ func (l *Legacy) staticPipeline(ctx context.Context, caseID, sha string, model M
 		return nil, err
 	}
 	if emit != nil {
-		emit(AIStreamEvent{Time: time.Now().UTC().Format(time.RFC3339), Type: "analysis.recursive.started", Text: "Рекурсивный static analysis и применение learned strategies в REMnux"})
+		emit(AIStreamEvent{Time: time.Now().UTC().Format(time.RFC3339), Type: "analysis.recursive.started", Text: "Проверяю файл и вложенные данные"})
 	}
 	if err := l.analyzeRecursive(ctx, caseID, sha); err != nil {
+		if emit != nil {
+			emit(AIStreamEvent{Time: time.Now().UTC().Format(time.RFC3339), Type: "analysis.recursive.failed", Text: "Не удалось проверить файл и вложенные данные", Data: map[string]any{"error": err.Error()}})
+		}
 		return nil, err
 	}
 	if emit != nil {
-		emit(AIStreamEvent{Time: time.Now().UTC().Format(time.RFC3339), Type: "analysis.recursive.completed", Text: "Recursive Evidence graph и document/browser-script workers завершены"})
+		emit(AIStreamEvent{Time: time.Now().UTC().Format(time.RFC3339), Type: "analysis.recursive.completed", Text: "Файл и вложенные данные проверены"})
 	}
 	if strings.EqualFold(filepath.Ext(sample.OriginalName), ".zip") {
+		if emit != nil {
+			emit(AIStreamEvent{Time: time.Now().UTC().Format(time.RFC3339), Type: "analysis.archive.started", Text: "Проверяю содержимое архива и вложенные файлы"})
+		}
 		if err := l.analyzeArchive(ctx, caseID, sha, archivePassword); err != nil {
+			if emit != nil {
+				emit(AIStreamEvent{Time: time.Now().UTC().Format(time.RFC3339), Type: "analysis.archive.failed", Text: "Не удалось проверить содержимое архива", Data: map[string]any{"error": err.Error()}})
+			}
 			return nil, err
+		}
+		if emit != nil {
+			emit(AIStreamEvent{Time: time.Now().UTC().Format(time.RFC3339), Type: "analysis.archive.completed", Text: "Содержимое архива проверено"})
 		}
 	}
 	analysis, err := l.analyzeAI(ctx, caseID, sha, model, permissionMode, emit)
 	if err != nil {
 		return nil, err
 	}
-	if err := l.generateCard(ctx, caseID, sha, analysis); err != nil {
+	if err := l.generateCard(ctx, caseID, sha, analysis, emit); err != nil {
 		return nil, err
 	}
 	return map[string]any{"stage": "report", "verdict": analysis.Result.Verdict, "confidence": analysis.Result.Confidence, "model": analysis.Model, "reason": analysis.Result.Reason, "analysis_path": fmt.Sprintf("artifacts/static/%s/ai-analysis.json", sha)}, nil

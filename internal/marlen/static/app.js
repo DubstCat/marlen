@@ -387,6 +387,37 @@ function groupAIEvents(events) {
       }
       continue;
     }
+    if (type === "analysis.report.started") {
+      groups.push({kind:"report", status:"running", text:event.text || "Собираю отчёт…"});
+      continue;
+    }
+    if (type === "analysis.report.completed") {
+      const update = {kind:"report", status:"completed", text:event.text || "Отчёт готов", paths:data.paths || {}, caseID:data.caseID || ""};
+      const group = groups.find((item) => item.kind === "report" && item.status === "running");
+      if (group) Object.assign(group, update);
+      else groups.push(update);
+      continue;
+    }
+    if (type === "analysis.report.failed") {
+      const update = {kind:"report", status:"failed", text:event.text || "Не удалось собрать отчёт", error:data.error || event.text || ""};
+      const group = groups.find((item) => item.kind === "report" && item.status === "running");
+      if (group) Object.assign(group, update);
+      else groups.push(update);
+      continue;
+    }
+    if (type.startsWith("analysis.")) {
+      const stage = type.replace(/\.(started|completed|failed)$/, "");
+      const status = type.endsWith(".started") ? "running" : type.endsWith(".failed") ? "failed" : "completed";
+      let group = groups.find((item) => item.kind === "status" && item.stage === stage);
+      if (!group) {
+        group = {kind:"status", stage};
+        groups.push(group);
+      }
+      group.type = type;
+      group.status = status;
+      group.text = event.text || "";
+      continue;
+    }
     if (["session.execution.started", "session.execution.succeeded", "session.execution.failed", "session.execution.interrupted", "session.status"].includes(type)) {
       groups.push({kind:"status", type, text:event.text || data.message || data.error?.message || ""});
     }
@@ -413,7 +444,7 @@ function aiDetailText(value) {
 function renderAIGroup(group, index, keyPrefix = "live", jobID = "") {
   if (group.kind === "user") return `<div class="ai-user-message"><span>Вы</span><p>${escapeHtml(group.text)}</p></div>`;
   if (group.kind === "reasoning") {
-    return `<details class="ai-reasoning" data-ai-detail="${escapeHtml(keyPrefix)}-reasoning-${index}" open><summary><span class="thinking-icon ${group.active ? "active" : ""}">◌</span> ${group.active ? "Модель рассуждает…" : "Рассуждение"}</summary><div class="ai-reasoning-text">${escapeHtml(group.text)}</div></details>`;
+    return `<details class="ai-reasoning" data-ai-detail="${escapeHtml(keyPrefix)}-reasoning-${index}" ${group.active ? "open" : ""}><summary><span class="thinking-icon ${group.active ? "active" : ""}">◌</span> ${group.active ? "Модель рассуждает…" : "Ход рассуждений"}</summary><div class="ai-reasoning-text">${escapeHtml(group.text)}</div></details>`;
   }
   if (group.kind === "answer") return renderAIResponse(group.text);
   if (group.kind === "permission") {
@@ -425,12 +456,27 @@ function renderAIGroup(group, index, keyPrefix = "live", jobID = "") {
     const detail = metadata.source_preview ? `<details data-ai-detail="${escapeHtml(keyPrefix)}-permission-${escapeHtml(group.id)}"><summary>Просмотреть исходник (preview)</summary><pre>${escapeHtml(metadata.source_preview)}</pre></details>` : `<details data-ai-detail="${escapeHtml(keyPrefix)}-permission-${escapeHtml(group.id)}"><summary>Ресурсы и параметры</summary><pre>${escapeHtml(aiDetailText(JSON.stringify({resources:group.resources, metadata}, null, 2)))}</pre></details>`;
     return `<div class="ai-permission"><div class="ai-permission-title"><strong>${escapeHtml(title)}</strong>${badge(pending ? "queued" : "completed", pending ? "требуется решение" : group.status === "once" ? "разрешено один раз" : "отклонено")}</div><p>${escapeHtml(description)}</p>${metadata.script_sha256 ? `<code>SHA-256: ${escapeHtml(metadata.script_sha256)}</code>` : `<code>${escapeHtml(group.action)}</code>`}${detail}${pending ? `<div class="ai-permission-actions"><button class="button primary small" data-permission-job="${escapeHtml(jobID)}" data-permission-request="${escapeHtml(group.id)}" data-permission-decision="once">Разрешить один раз</button><button class="button ghost small" data-permission-job="${escapeHtml(jobID)}" data-permission-request="${escapeHtml(group.id)}" data-permission-decision="reject">Отклонить</button></div>` : ""}</div>`;
   }
+  if (group.kind === "report") {
+    if (group.status === "running") {
+      return `<div class="ai-report-status running"><span class="thinking-icon active">◌</span><strong>${escapeHtml(group.text || "Собираю отчёт…")}</strong></div>`;
+    }
+    if (group.status === "failed") {
+      return `<div class="ai-report-status error"><strong>${escapeHtml(group.text || "Не удалось собрать отчёт")}</strong>${group.error ? `<p>${escapeHtml(group.error)}</p>` : ""}</div>`;
+    }
+    const paths = group.paths || {};
+    return `<div class="ai-report-ready"><div><strong>${escapeHtml(group.text || "Отчёт готов")}</strong><p>PDF и редактируемые материалы сохранены в папке анализа.</p></div><div class="ai-report-actions">${paths.pdf ? artifactButton(group.caseID || state.caseId, paths.pdf, "Открыть отчёт", true) : ""}${paths.docx ? artifactButton(group.caseID || state.caseId, paths.docx, "DOCX") : ""}</div></div>`;
+  }
   if (group.kind === "tool") {
     const statusLabel = {running:"выполняется", completed:"готово", failed:"ошибка"}[group.status] || group.status;
     return `<details class="ai-tool-call" data-ai-detail="${escapeHtml(keyPrefix)}-tool-${escapeHtml(group.id)}" ${group.status === "running" ? "open" : ""}><summary><span class="tool-call-name">⚙ ${escapeHtml(group.name)}</span>${badge(group.status, statusLabel)}</summary><div class="ai-tool-detail">${group.input ? `<div class="tool-detail-label">Входные данные</div><pre>${escapeHtml(aiDetailText(group.input))}</pre>` : ""}${group.result ? `<div class="tool-detail-label">Результат</div><pre>${escapeHtml(aiDetailText(group.result))}</pre>` : ""}</div></details>`;
   }
+  if (group.kind === "status" && group.stage) {
+    const running = group.status === "running";
+    const failed = group.status === "failed";
+    return `<div class="ai-status-line ${failed ? "error" : ""}"><span class="thinking-icon ${running ? "active" : ""}">${running ? "◌" : failed ? "!" : "✓"}</span><span>${escapeHtml(group.text)}</span></div>`;
+  }
   const labels = {"session.execution.started":"Анализ запущен", "session.execution.succeeded":"Анализ завершён", "session.execution.failed":"Ошибка анализа", "session.execution.interrupted":"Анализ прерван", "permission.asked":"Запрос разрешения", "session.status":"Статус"};
-  return `<div class="ai-status-line ${group.type.endsWith("failed") ? "error" : ""}"><span>•</span><strong>${escapeHtml(labels[group.type] || group.type)}</strong>${group.text ? `<span>${escapeHtml(group.text)}</span>` : ""}</div>`;
+  return `<div class="ai-status-line ${group.type?.endsWith("failed") ? "error" : ""}"><span>•</span><strong>${escapeHtml(labels[group.type] || group.type || "Статус")}</strong>${group.text ? `<span>${escapeHtml(group.text)}</span>` : ""}</div>`;
 }
 
 function chatIsNearBottom() {
@@ -512,7 +558,10 @@ function aiChatMarkup(sample, jobs) {
   const conversation = jobs.filter((job) => job.action === "chat" || job === latestAnalysis).slice().reverse();
   const sessionJob = jobs.find((job) => job.session_id && actions.includes(job.action));
   const sessionID = sessionJob?.session_id || sample.analyses?.ai_analysis?.session_id || "";
-  const active = conversation.some((job) => job.action === "chat" && ["queued", "running"].includes(job.state));
+  const analysisActive = Boolean(latestAnalysis && ["queued", "running"].includes(latestAnalysis.state));
+  const chatActive = conversation.some((job) => job.action === "chat" && ["queued", "running"].includes(job.state));
+  const active = analysisActive || chatActive;
+  const statusLabel = chatActive ? "отвечаю" : analysisActive ? "анализирую файл" : sessionID ? "готов к вопросам" : "подготовка";
   const messages = conversation.map((job) => {
     const groups = groupAIEvents(job.events || []);
     if (job.result?.status === "rejected") groups.forEach((group) => { if (group.kind === "permission" && group.status === "pending") group.status = "reject"; });
@@ -526,7 +575,7 @@ function aiChatMarkup(sample, jobs) {
     const title = job.action === "chat" ? "Сообщение" : job.action === "dynamic" ? "AI после Sandbox" : "Стартовый анализ";
     return `<article class="ai-chat-turn"><div class="ai-chat-turn-meta">${title} · ${formatDate(job.created_utc)}</div>${preparation}${groups.map((group, index) => renderAIGroup(group, index, `chat-${job.id}`, job.id)).join("")}${job.error ? `<div class="ai-status-line error"><span>•</span><strong>Ошибка</strong><span>${escapeHtml(job.error.message)}</span></div>` : ""}</article>`;
   }).join("");
-  return `<section class="ai-chat"><div class="ai-chat-header"><div><h3>Чат с нейронкой</h3><p>Модель и variant сохраняются. Стартовые Evidence уже в prompt; дальше доступны разрешённые tools.</p></div>${badge(sessionID ? active ? "running" : "ready" : "waiting", sessionID ? active ? "отвечает" : "сессия готова" : "подготовка")}</div><div class="ai-chat-messages" id="ai-chat-messages">${messages || '<div class="ai-system-message"><span class="thinking-icon active">◌</span><div><strong>Файл добавлен</strong><p>Сначала scripts соберут небольшой triage/IOC Evidence, затем здесь начнётся AI-анализ.</p></div></div>'}</div><div class="ai-chat-compose"><div class="ai-chat-input-wrap"><textarea id="chat-input" rows="3" maxlength="8000" placeholder="${sessionID ? "Спросите о файле или попросите использовать инструмент…" : "Чат откроется после создания AI-сессии"}" ${!sessionID || active || state.chatSending ? "disabled" : ""}>${escapeHtml(state.chatDraft)}</textarea><button class="chat-send-button" data-chat-send="${escapeHtml(sample.sha256)}" aria-label="Отправить сообщение" title="Отправить" ${!sessionID || active || state.chatSending || !state.chatDraft.trim() ? "disabled" : ""}>↑</button></div><div class="ai-chat-composer-footer"><div class="ai-chat-model-controls"><button id="analysis-model" class="chat-model-button" type="button" data-action="model" aria-haspopup="dialog" aria-label="Модель для AI-анализа">Модель</button><button id="analysis-variant" class="chat-model-button" type="button" data-action="variant" aria-haspopup="dialog" aria-label="Уровень рассуждений">reasoning</button><label class="permission-mode-control" title="Ask always — запрос для каждого действия; Ask if needed — запрос только для чувствительных действий; Never ask — без запросов, но обязательные approval-операции блокируются"><span>Permissions</span><select id="permission-mode" data-permission-mode aria-label="Режим permission-запросов"><option value="always" ${state.permissionMode === "always" ? "selected" : ""}>Ask always</option><option value="needed" ${state.permissionMode === "needed" ? "selected" : ""}>Ask if needed</option><option value="never" ${state.permissionMode === "never" ? "selected" : ""}>Never ask</option></select></label></div><span id="model-status"></span><span class="ai-chat-hint">Enter — отправить · Shift+Enter — новая строка</span></div></div><button id="chat-scroll-bottom" class="chat-scroll-bottom" data-chat-scroll-bottom aria-label="К последнему сообщению" title="К последнему сообщению" hidden>↓</button></section>`;
+  return `<section class="ai-chat"><div class="ai-chat-header"><div><h3>Чат с нейронкой</h3><p>Модель и variant сохраняются. Стартовые Evidence уже в prompt; дальше доступны разрешённые tools.</p></div>${badge(active ? "running" : sessionID ? "ready" : "waiting", statusLabel)}</div><div class="ai-chat-messages" id="ai-chat-messages">${messages || '<div class="ai-system-message"><span class="thinking-icon active">◌</span><div><strong>Файл добавлен</strong><p>Сначала scripts соберут небольшой triage/IOC Evidence, затем здесь начнётся AI-анализ.</p></div></div>'}</div><div class="ai-chat-compose"><div class="ai-chat-input-wrap"><textarea id="chat-input" rows="3" maxlength="8000" placeholder="${analysisActive ? "Дождитесь завершения анализа…" : sessionID ? "Спросите о файле…" : "Чат откроется после подготовки"}" ${!sessionID || active || state.chatSending ? "disabled" : ""}>${escapeHtml(state.chatDraft)}</textarea><button class="chat-send-button" data-chat-send="${escapeHtml(sample.sha256)}" aria-label="Отправить сообщение" title="Отправить" ${!sessionID || active || state.chatSending || !state.chatDraft.trim() ? "disabled" : ""}>↑</button></div><div class="ai-chat-composer-footer"><div class="ai-chat-model-controls"><button id="analysis-model" class="chat-model-button" type="button" data-action="model" aria-haspopup="dialog" aria-label="Модель для AI-анализа">Модель</button><button id="analysis-variant" class="chat-model-button" type="button" data-action="variant" aria-haspopup="dialog" aria-label="Уровень рассуждений">reasoning</button><label class="permission-mode-control" title="Ask always — запрос для каждого действия; Ask if needed — запрос только для чувствительных действий; Never ask — без запросов, но обязательные approval-операции блокируются"><span>Permissions</span><select id="permission-mode" data-permission-mode aria-label="Режим permission-запросов"><option value="always" ${state.permissionMode === "always" ? "selected" : ""}>Ask always</option><option value="needed" ${state.permissionMode === "needed" ? "selected" : ""}>Ask if needed</option><option value="never" ${state.permissionMode === "never" ? "selected" : ""}>Never ask</option></select></label></div><span id="model-status"></span><span class="ai-chat-hint">Enter — отправить · Shift+Enter — новая строка</span></div></div><button id="chat-scroll-bottom" class="chat-scroll-bottom" data-chat-scroll-bottom aria-label="К последнему сообщению" title="К последнему сообщению" hidden>↓</button></section>`;
 }
 
 function analysisTracker(sample, caseRecord, jobs) {

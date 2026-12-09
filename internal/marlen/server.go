@@ -385,7 +385,7 @@ func (s *Server) analysis(writer http.ResponseWriter, request *http.Request) err
 			if err != nil {
 				return nil, err
 			}
-			return map[string]any{"verdict": analysis.Result.Verdict, "confidence": analysis.Result.Confidence, "model": analysis.Model}, s.legacy.generateCard(context.Background(), payload.CaseID, sha, analysis)
+			return map[string]any{"verdict": analysis.Result.Verdict, "confidence": analysis.Result.Confidence, "model": analysis.Model}, s.legacy.generateCard(context.Background(), payload.CaseID, sha, analysis, func(event AIStreamEvent) { s.jobs.AddEvent(job.ID, event) })
 		}
 	case "dynamic":
 		if payload.Confirmation != "EXECUTE_IN_REMNUX" || !payload.AcknowledgeIsolatedVM {
@@ -406,7 +406,7 @@ func (s *Server) analysis(writer http.ResponseWriter, request *http.Request) err
 			if err != nil {
 				return nil, err
 			}
-			return map[string]any{"verdict": analysis.Result.Verdict, "confidence": analysis.Result.Confidence, "model": analysis.Model, "dynamic_output": output}, s.legacy.generateCard(context.Background(), payload.CaseID, sha, analysis)
+			return map[string]any{"verdict": analysis.Result.Verdict, "confidence": analysis.Result.Confidence, "model": analysis.Model, "dynamic_output": output}, s.legacy.generateCard(context.Background(), payload.CaseID, sha, analysis, func(event AIStreamEvent) { s.jobs.AddEvent(job.ID, event) })
 		}
 	default:
 		return &APIError{Status: 400, Message: "Unknown analysis action"}
