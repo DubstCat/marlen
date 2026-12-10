@@ -105,14 +105,15 @@ func (l *Legacy) overview(jobs *JobManager) map[string]any {
 		}
 	}
 	return map[string]any{
-		"version":          "0.4.0-go",
-		"workspace":        l.Root,
-		"generated_utc":    time.Now().UTC().Format(time.RFC3339),
-		"cases":            cases,
-		"metrics":          map[string]any{"case_count": len(cases), "sample_count": sampleCount, "dynamic_runs": dynamicCount, "active_jobs": jobs.ActiveCount(""), "verdicts": verdicts},
-		"doctor":           map[string]any{"safety": map[string]any{"allow_sample_execution": false, "allow_remnux_sample_execution": true}},
-		"remnux_preflight": preflight,
-		"jobs":             jobs.List("", 20),
+		"version":                   "0.4.0-go",
+		"workspace":                 l.Root,
+		"generated_utc":             time.Now().UTC().Format(time.RFC3339),
+		"cases":                     cases,
+		"metrics":                   map[string]any{"case_count": len(cases), "sample_count": sampleCount, "dynamic_runs": dynamicCount, "active_jobs": jobs.ActiveCount(""), "verdicts": verdicts},
+		"doctor":                    map[string]any{"safety": map[string]any{"allow_sample_execution": false, "allow_remnux_sample_execution": true}},
+		"remnux_preflight":          preflight,
+		"virustotal_key_configured": virusTotalAuthKey(l.Root) != "",
+		"jobs":                      jobs.List("", 20),
 	}
 }
 

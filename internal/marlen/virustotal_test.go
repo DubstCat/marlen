@@ -88,6 +88,26 @@ func TestSaveVirusTotalKey(t *testing.T) {
 	}
 }
 
+func TestOverviewExposesOnlyVirusTotalKeyConfiguredFlag(t *testing.T) {
+	t.Setenv("MALRE_VIRUSTOTAL_API_KEY", "")
+	root := t.TempDir()
+	if err := saveVirusTotalKey(root, "overview-secret-key"); err != nil {
+		t.Fatal(err)
+	}
+	legacy := &Legacy{Root: root}
+	overview := legacy.overview(NewJobManager(root))
+	if configured, _ := overview["virustotal_key_configured"].(bool); !configured {
+		t.Fatalf("configured key was not reported: %+v", overview)
+	}
+	encoded, err := json.Marshal(overview)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(encoded), "overview-secret-key") {
+		t.Fatal("API key leaked into overview")
+	}
+}
+
 func TestLookupVirusTotalAppendsChatEvent(t *testing.T) {
 	t.Setenv("MALRE_VIRUSTOTAL_API_KEY", "")
 	root := t.TempDir()

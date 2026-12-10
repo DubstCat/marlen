@@ -35,6 +35,7 @@ export function sessionPermissions(value = "always") {
     { action: "marlen_python_approve", resource: "*", effect: remnuxEffect },
     { action: "marlen_unpack", resource: "*", effect: "allow" },
     { action: "marlen_unpack_approve", resource: "*", effect: remnuxEffect },
+    { action: "marlen_dynamic_analysis", resource: "*", effect: "allow" },
     { action: "remnux_*", resource: "*", effect: remnuxEffect },
     ...remnuxReadOnlyActions.map((action) => ({ action, resource: "*", effect: remnuxEffect })),
     { action: "ghidra_*", resource: "*", effect: hostMCPEffect },

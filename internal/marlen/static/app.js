@@ -51,6 +51,7 @@ const state = {
   chatSending: false,
   pendingPermissionIDs: new Set(),
   pendingPermissionRequests: [],
+  virusTotalKeyEditing: "",
   scrollToPendingPermission: false,
   knownJobStates: new Map(),
   initialized: false,
@@ -324,6 +325,16 @@ function analysisStage(sample, jobs, kind) {
   return "pending";
 }
 
+function dynamicActionFromResult(text) {
+  try {
+    let value = JSON.parse(String(text || ""));
+    if (value && typeof value.content === "string") value = JSON.parse(value.content);
+    if (!value || value.marlen_action !== "dynamic_analysis" || value.execution_started !== false) return null;
+    if (!/^[A-Za-z0-9_.-]{1,64}$/.test(value.case_id || "") || !/^[a-f0-9]{64}$/i.test(value.sample_sha256 || "")) return null;
+    return {caseID:value.case_id, sha256:value.sample_sha256};
+  } catch (_) { return null; }
+}
+
 function groupAIEvents(events) {
   const groups = [];
   const tools = new Map();
@@ -402,11 +413,18 @@ function groupAIEvents(events) {
           group.result = typeof content === "string" ? content : JSON.stringify(content, null, 2);
         }
         if (data.error) group.result = data.error.message || JSON.stringify(data.error);
+        if (type === "session.tool.success" && group.name === "marlen_dynamic_analysis") {
+          const action = dynamicActionFromResult(group.result);
+          if (action && !groups.some((item) => item.kind === "dynamic-action" && item.toolID === id)) groups.push({kind:"dynamic-action", toolID:id, ...action});
+        }
       }
       continue;
     }
     if (type === "analysis.virustotal.started") {
-      groups.push({kind:"virustotal", status:"running", text:event.text || "Проверяю SHA-256 в VirusTotal"});
+      const update = {kind:"virustotal", status:"running", text:event.text || "Проверяю SHA-256 в VirusTotal", record:null, error:""};
+      const group = [...groups].reverse().find((item) => item.kind === "virustotal");
+      if (group) Object.assign(group, update);
+      else groups.push(update);
       continue;
     }
     if (type === "analysis.virustotal.completed" || type === "analysis.virustotal.failed") {
@@ -414,6 +432,10 @@ function groupAIEvents(events) {
       const group = groups.find((item) => item.kind === "virustotal" && item.status === "running");
       if (group) Object.assign(group, update);
       else groups.push(update);
+      continue;
+    }
+    if (type === "analysis.dynamic.completed") {
+      groups.push({kind:"dynamic-result", status:data.run?.status || "completed", run:data.run || {}, text:event.text || "Динамический анализ завершён"});
       continue;
     }
     if (type === "analysis.report.started") {
@@ -570,6 +592,15 @@ function renderAIGroup(group, index, keyPrefix = "live", jobID = "") {
     }
     const record = group.record || {};
     const status = record.status || "error";
+    const configured = Boolean(state.overview?.virustotal_key_configured);
+    const sampleSHA = record.sample_sha256 || "";
+    const rejected = status === "requires_key" && /отклонён/i.test(record.error || "");
+    const editing = Boolean(sampleSHA && state.virusTotalKeyEditing === sampleSHA);
+    const showKeyForm = editing || (status === "requires_key" && !configured);
+    const heading = configured && status === "requires_key" && !rejected ? "VirusTotal: ключ сохранён" : group.text || "VirusTotal";
+    const visibleError = configured && status === "requires_key" && !rejected ? "" : group.error || record.error;
+    const keyForm = showKeyForm ? `<div class="vt-key-form"><input type="password" data-virustotal-key-input autocomplete="off" spellcheck="false" placeholder="${configured ? "Новый VirusTotal API key" : "Вставьте VirusTotal API key"}" aria-label="VirusTotal API key"><button class="button small primary" data-vt-save-key data-sample="${escapeHtml(sampleSHA)}">Сохранить и проверить</button>${configured ? `<button class="button small ghost" type="button" data-vt-cancel-key>Отмена</button>` : ""}</div><small class="vt-key-note">Новый ключ заменит значение в config/virustotal.local.json. Сам ключ не попадёт в Evidence, чат или Git.</small>` : "";
+    const keySaved = configured && !showKeyForm ? `<div class="vt-key-saved"><span>✓ VirusTotal API key настроен</span><button class="button small ghost" type="button" data-vt-edit-key data-sample="${escapeHtml(sampleSHA)}">Изменить ключ</button></div><small class="vt-key-note">Значение скрыто и не включается в Evidence. При изменении будет выполнен новый SHA-256 lookup.</small>` : "";
     const fields = [
       ["Детекты", status === "found" && record.detections ? `${record.detections.detected || 0}/${record.detections.total || 0}` : ""],
       ["Семейство", record.family], ["Файл", record.file_name], ["Тип", record.file_type],
@@ -577,8 +608,27 @@ function renderAIGroup(group, index, keyPrefix = "live", jobID = "") {
     ].filter(([, value]) => value !== "" && value !== null && value !== undefined);
     const tags = (record.tags || []).map((tag) => `<span class="vt-tag">${escapeHtml(tag)}</span>`).join("");
     const engines = (record.engines || []).map((engine) => `<li><strong>${escapeHtml(engine.name)}</strong><span>${escapeHtml(engine.result || engine.category || "—")}</span></li>`).join("");
-    const keyForm = status === "requires_key" ? `<div class="vt-key-form"><input type="password" data-virustotal-key-input autocomplete="off" spellcheck="false" placeholder="Вставьте VirusTotal API key" aria-label="VirusTotal API key"><button class="button small primary" data-vt-save-key data-sample="${escapeHtml(record.sample_sha256 || "")}">Сохранить ключ</button></div><small class="vt-key-note">Ключ сохранится в config/virustotal.local.json и не попадёт в Evidence или Git. Lookup выполнится сразу, если анализ завершён.</small>` : "";
-    return `<div class="ai-virustotal ${escapeHtml(status)}"><div class="ai-virustotal-heading"><span>⌁</span><strong>${escapeHtml(group.text || "VirusTotal")}</strong></div>${group.error || record.error ? `<p>${escapeHtml(group.error || record.error)}</p>` : ""}${keyForm}${fields.length || tags || engines ? `<details class="ai-virustotal-details"><summary>Подробности VirusTotal</summary>${fields.length ? `<dl class="vt-fields">${fields.map(([label, value]) => `<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd></div>`).join("")}</dl>` : ""}${tags ? `<div class="vt-tags">${tags}</div>` : ""}${engines ? `<ul class="ai-virustotal-engines">${engines}</ul>` : ""}</details>` : ""}</div>`;
+    return `<div class="ai-virustotal ${escapeHtml(status)}"><div class="ai-virustotal-heading"><span>⌁</span><strong>${escapeHtml(heading)}</strong></div>${visibleError ? `<p>${escapeHtml(visibleError)}</p>` : ""}${keyForm}${keySaved}${fields.length || tags || engines ? `<details class="ai-virustotal-details"><summary>Подробности VirusTotal</summary>${fields.length ? `<dl class="vt-fields">${fields.map(([label, value]) => `<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd></div>`).join("")}</dl>` : ""}${tags ? `<div class="vt-tags">${tags}</div>` : ""}${engines ? `<ul class="ai-virustotal-engines">${engines}</ul>` : ""}</details>` : ""}</div>`;
+  }
+  if (group.kind === "dynamic-result") {
+    const run = group.run || {};
+    const isolation = run.isolation || {};
+    const execution = run.execution || {};
+    const emulation = run.emulation || {};
+    const budget = run.download_budget || {};
+    const fields = [
+      ["Run ID", run.run_id], ["Runtime", run.runtime || run.backend], ["Статус / exit", `${run.status || "—"}${run.returncode !== null && run.returncode !== undefined ? ` · ${run.returncode}` : ""}`],
+      ["Network lockdown", isolation.status], ["Sandbox user", execution.sandbox_user], ["Таймаут", execution.timeout_seconds ? `${execution.timeout_seconds} с` : ""],
+      ["Запуск предпринят", run.execution_attempted === undefined ? "" : run.execution_attempted ? "да" : "нет"], ["Образец выполнен/эмулирован", run.sample_executed === undefined ? "" : run.sample_executed ? "да" : "нет"],
+      ["Тип файла", run.file_type], ["Evidence", budget.downloaded_bytes !== undefined ? `${formatBytes(budget.downloaded_bytes)} · пропущено: ${run.skipped_count || 0}` : ""],
+      ["Очистка VM", run.remote_cleanup === undefined ? "" : run.remote_cleanup ? "временный каталог удалён" : "не подтверждена"],
+    ].filter(([, value]) => value !== "" && value !== null && value !== undefined);
+    const apiNames = emulation.api_names || [];
+    const artifacts = (run.artifacts || []).filter((item) => item.path);
+    return `<details class="dynamic-run-result" data-ai-detail="${escapeHtml(keyPrefix)}-dynamic-${escapeHtml(run.run_id || index)}" open><summary><span>${escapeHtml(group.text || "Динамический анализ завершён")}</span>${badge(run.status || "completed")}</summary><div class="dynamic-run-content"><dl class="dynamic-run-fields">${fields.map(([label, value]) => `<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd></div>`).join("")}</dl>${run.error ? `<div class="warning-block compact"><strong>Ошибка или ограничение</strong><p>${escapeHtml(run.error)}</p></div>` : ""}${emulation.report_present || emulation.api_call_count !== undefined ? `<div class="dynamic-emulation"><strong>Speakeasy</strong><p>Entry points: ${escapeHtml(emulation.entry_point_count ?? "—")} · API calls: ${escapeHtml(emulation.api_call_count ?? "—")}</p>${apiNames.length ? `<div class="dynamic-api-names">${apiNames.map((name) => `<code>${escapeHtml(name)}</code>`).join("")}</div>` : ""}</div>` : ""}${artifacts.length ? `<div class="dynamic-artifacts"><strong>Evidence и подробные журналы</strong><div>${artifacts.map((item) => `<span class="dynamic-artifact"><span>${escapeHtml(item.name)} · ${formatBytes(item.size)}</span>${artifactButton(state.caseId, item.path, "Скачать")}</span>`).join("")}</div></div>` : ""}${run.limitations?.length ? `<details class="dynamic-limitations"><summary>Ограничения запуска</summary><ul>${run.limitations.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul></details>` : ""}</div></details>`;
+  }
+  if (group.kind === "dynamic-action") {
+    return `<div class="ai-dynamic-action"><div><strong>Можно перейти к динамическому анализу</strong><p>Модель подготовила действие, но ничего не запускала. Файл будет передан только в REMnux после вашего отдельного подтверждения.</p></div><button class="button primary" type="button" data-dynamic="${escapeHtml(group.sha256)}" data-dynamic-case="${escapeHtml(group.caseID)}">Динамический анализ</button></div>`;
   }
   if (group.kind === "report") {
     if (group.status === "running") {
@@ -619,7 +669,7 @@ function renderAIChatGroups(groups, job) {
       details.push(html);
       return;
     }
-    if (group.kind === "answer" || group.kind === "report") responseStarted = true;
+    if (group.kind === "answer" || group.kind === "report" || group.kind === "dynamic-result") responseStarted = true;
     (responseStarted ? after : before).push(html);
   });
   const detailMarkup = details.length ? `<details class="ai-work-details" data-ai-detail="chat-${escapeHtml(job.id)}-work" data-ai-active="${running ? "true" : "false"}" ${running ? "open" : ""}><summary><span class="thinking-icon ${running ? "active" : ""}">${running ? "◌" : "⚙"}</span><span>${running ? "Модель работает…" : "Детали работы"}</span></summary><div class="ai-work-content">${details.join("")}</div></details>` : "";
@@ -1107,8 +1157,16 @@ async function sendChat(sha) {
   }
 }
 
-function showDynamic(sha) {
-  const sample = state.currentCase?.case?.samples?.find((item) => item.sha256 === sha) || state.samples.find((item) => item.sha256 === sha);
+function showDynamic(sha, caseID = "") {
+  if (caseID && caseID !== state.caseId) {
+    toast("Действие относится к другому анализу", "error");
+    return;
+  }
+  const sample = state.currentCase?.case?.samples?.find((item) => item.sha256 === sha) || state.samples.find((item) => item.sha256 === sha && (!caseID || item.case_id === caseID));
+  if (!sample) {
+    toast("Образец для динамического анализа не найден", "error");
+    return;
+  }
   $("#dynamic-sha").value = sha;
   $("#dynamic-verdict").value = "";
   $("#dynamic-confidence").value = "";
@@ -1338,7 +1396,10 @@ async function saveVirusTotalKey(button) {
   try {
     const response = await api("/api/virustotal", {method:"POST", json:{action:"save_key", api_key:input.value.trim(), case_id:state.caseId, sample:button.dataset.sample}});
     input.value = "";
-    toast(response.lookup_pending ? "Ключ сохранён. Lookup будет выполнен при следующем анализе." : "Ключ сохранён. VirusTotal обновлён.", "success");
+    state.virusTotalKeyEditing = "";
+    if (state.overview) state.overview.virustotal_key_configured = true;
+    const rejected = response.record?.status === "requires_key";
+    toast(response.lookup_pending ? "Ключ сохранён. Lookup будет выполнен при следующем анализе." : rejected ? "Ключ сохранён, но VirusTotal его отклонил" : "Ключ сохранён. VirusTotal обновлён.", rejected ? "error" : "success");
     await refreshAll();
   } catch (error) {
     toast("Не удалось сохранить VirusTotal key", "error", error.message);
@@ -1418,6 +1479,20 @@ async function handleClick(event) {
     return;
   }
   if (event.target.closest("[data-chat-scroll-bottom]")) { scrollChatToBottom(true); return; }
+  const virusTotalEdit = event.target.closest("[data-vt-edit-key]");
+  if (virusTotalEdit) {
+    state.virusTotalKeyEditing = virusTotalEdit.dataset.sample || "";
+    state.casesSignature = "";
+    renderAnalysis();
+    requestAnimationFrame(() => $("[data-virustotal-key-input]")?.focus());
+    return;
+  }
+  if (event.target.closest("[data-vt-cancel-key]")) {
+    state.virusTotalKeyEditing = "";
+    state.casesSignature = "";
+    renderAnalysis();
+    return;
+  }
   const virusTotalKeyButton = event.target.closest("[data-vt-save-key]");
   if (virusTotalKeyButton) { await saveVirusTotalKey(virusTotalKeyButton); return; }
   if (event.target.closest("[data-permission-all]")) { await approveAllPermissions(); return; }
@@ -1445,7 +1520,7 @@ async function handleClick(event) {
     return;
   }
   const dynamic = event.target.closest("[data-dynamic]");
-  if (dynamic) { showDynamic(dynamic.dataset.dynamic); return; }
+  if (dynamic) { showDynamic(dynamic.dataset.dynamic, dynamic.dataset.dynamicCase || ""); return; }
   const card = event.target.closest("[data-card]");
   if (card) { showCard(card.dataset.card); return; }
   const caseAction = event.target.closest("[data-case-action]");

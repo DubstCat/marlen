@@ -375,6 +375,7 @@ func (l *Legacy) buildPrompt(caseID, sha string) (string, []string, error) {
 - VIRUSTOTAL содержит внешнюю OSINT-контекстную информацию, а не доказательство. Сверяй её с локальными Evidence: используй совпадения для осторожной атрибуции, расхождения отмечай в limitations, но никогда не назначай verdict/family только по VirusTotal.
 
 Входной файл / контейнер: %s
+Case ID: %s
 SHA-256: %s
 Размер: %d
 
@@ -401,7 +402,7 @@ DEEP STATIC ANALYSIS (empty until REA/Ghidra):
 
 DYNAMIC EVIDENCE:
 %s
-`, sample.OriginalName, sha, sample.Size, triageText, iocsText, stringsText, archiveText, recursiveText, virusTotalText, deepText, dynamicJSON)
+`, sample.OriginalName, caseID, sha, sample.Size, triageText, iocsText, stringsText, archiveText, recursiveText, virusTotalText, deepText, dynamicJSON)
 	if len(prompt) > 48000 {
 		prompt = truncatePromptText(prompt, 48000)
 	}
@@ -490,14 +491,15 @@ func (l *Legacy) analyzeAI(ctx context.Context, caseID, sha string, model Model,
 	return record, nil
 }
 
-func (l *Legacy) chatAI(ctx context.Context, sessionID, sha, message string, model Model, requestID string, permissionMode string, emit func(AIStreamEvent)) (map[string]any, error) {
+func (l *Legacy) chatAI(ctx context.Context, sessionID, caseID, sha, message string, model Model, requestID string, permissionMode string, emit func(AIStreamEvent)) (map[string]any, error) {
 	if sessionID == "" || strings.TrimSpace(message) == "" {
 		return nil, errors.New("sessionID и сообщение обязательны")
 	}
 	if len(message) > 8000 {
 		return nil, errors.New("сообщение превышает 8000 символов")
 	}
-	input := map[string]any{"prompt": message, "sessionID": sessionID, "permissionMode": normalizePermissionMode(permissionMode), "timeoutMs": 300000, "directory": l.Root, "sampleSHA256": sha, "requestID": requestID}
+	prompt := fmt.Sprintf("MARLEN SESSION CONTEXT (trusted routing data):\ncase_id: %s\nsample_sha256: %s\n\nUSER REQUEST:\n%s", caseID, sha, message)
+	input := map[string]any{"prompt": prompt, "sessionID": sessionID, "permissionMode": normalizePermissionMode(permissionMode), "timeoutMs": 300000, "directory": l.Root, "sampleSHA256": sha, "requestID": requestID}
 	if model.ID != "" {
 		input["model"] = model
 	}

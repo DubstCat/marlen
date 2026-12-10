@@ -21,6 +21,8 @@
 4. Изучите первичные Evidence в `artifacts/dynamic/<sha256>/<run-id>`, затем карточку в `report/<sha256>`.
 5. Не делайте clean verdict по отсутствию активности: возможны anti-analysis, недостающие зависимости, слишком короткий timeout или неподходящий runtime.
 
+В Go Web UI модель может вызвать offer-only `marlen_dynamic_analysis`, после чего в чате появляется кнопка «Динамический анализ». Сам вызов ничего не запускает: пользователь обязан открыть кнопкой стандартный dialog, отметить isolated VM и ввести `EXECUTE_IN_REMNUX`. Во время выполнения чат показывает server-side этапы validation/connection/upload/execute/download/cleanup/card. Итоговая карточка содержит runtime, exit, isolation, execution flags, Speakeasy summary и ссылки на Evidence; `--progress-json` предназначен для машинного NDJSON-моста Go, а не для выполнения другого сценария.
+
 Подробности изоляции и recovery — `remnux.md`.
 
 ## Native ELF

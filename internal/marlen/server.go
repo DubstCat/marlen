@@ -402,15 +402,25 @@ func (s *Server) analysis(writer http.ResponseWriter, request *http.Request) err
 			payload.Runtime = "auto"
 		}
 		callback = func(job *Job) (any, error) {
-			output, err := s.legacy.runPython(context.Background(), "dynamic-remnux", payload.CaseID, sha, "--execute-in-remnux", "--runtime", payload.Runtime, "--timeout", strconv.Itoa(payload.TimeoutSeconds), "--analyst", payload.Analyst)
+			emit := func(event AIStreamEvent) { s.jobs.AddEvent(job.ID, event) }
+			result, runErr := s.legacy.runPythonDynamic(context.Background(), payload.CaseID, sha, payload.Runtime, payload.TimeoutSeconds, payload.Analyst, emit)
+			summary := dynamicRunSummary(result)
+			if summary == nil && runErr == nil {
+				runErr = fmt.Errorf("dynamic-remnux returned result without run metadata")
+			}
+			if summary != nil {
+				emit(AIStreamEvent{Time: time.Now().UTC().Format(time.RFC3339), Type: "analysis.dynamic.completed", Text: fmt.Sprintf("Динамический анализ завершён: %v", summary["status"]), Data: map[string]any{"run": summary}})
+			}
+			if runErr != nil {
+				emit(AIStreamEvent{Time: time.Now().UTC().Format(time.RFC3339), Type: "analysis.dynamic.failed", Text: "Динамический анализ завершился ошибкой", Data: map[string]any{"error": runErr.Error()}})
+				return nil, runErr
+			}
+			analysis, err := s.legacy.analyzeAI(context.Background(), payload.CaseID, sha, model, payload.PermissionMode, emit)
 			if err != nil {
 				return nil, err
 			}
-			analysis, err := s.legacy.analyzeAI(context.Background(), payload.CaseID, sha, model, payload.PermissionMode, func(event AIStreamEvent) { s.jobs.AddEvent(job.ID, event) })
-			if err != nil {
-				return nil, err
-			}
-			return map[string]any{"verdict": analysis.Result.Verdict, "confidence": analysis.Result.Confidence, "model": analysis.Model, "dynamic_output": output}, s.legacy.generateAIReport(context.Background(), payload.CaseID, sha, analysis, payload.PermissionMode, func(event AIStreamEvent) { s.jobs.AddEvent(job.ID, event) })
+			output := fmt.Sprintf("Run %v; status=%v; runtime=%v; returncode=%v", summary["run_id"], summary["status"], summary["runtime"], summary["returncode"])
+			return map[string]any{"verdict": analysis.Result.Verdict, "confidence": analysis.Result.Confidence, "model": analysis.Model, "dynamic_output": output, "dynamic_run": summary}, s.legacy.generateAIReport(context.Background(), payload.CaseID, sha, analysis, payload.PermissionMode, emit)
 		}
 	default:
 		return &APIError{Status: 400, Message: "Unknown analysis action"}
@@ -455,7 +465,7 @@ func (s *Server) chat(writer http.ResponseWriter, request *http.Request) error {
 		return &APIError{Status: 409, Message: "AI-сессия ещё не создана. Дождитесь начала AI-анализа."}
 	}
 	job, err := s.jobs.TrySubmitChat(payload.CaseID, sample.SHA256, sessionID, payload.Message, func(job *Job) (any, error) {
-		return s.legacy.chatAI(context.Background(), sessionID, sample.SHA256, payload.Message, payload.Model, job.ID, payload.PermissionMode, func(event AIStreamEvent) { s.jobs.AddEvent(job.ID, event) })
+		return s.legacy.chatAI(context.Background(), sessionID, payload.CaseID, sample.SHA256, payload.Message, payload.Model, job.ID, payload.PermissionMode, func(event AIStreamEvent) { s.jobs.AddEvent(job.ID, event) })
 	})
 	if err != nil {
 		return &APIError{Status: 409, Message: err.Error()}

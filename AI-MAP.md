@@ -102,6 +102,7 @@ Python Web UI (старая):              harness.py ui → src/malware_harness
 | `internal/marlen/server.go` | `Server`, `routes()`, `routeAPI()` (все `/api/*`), token/Host/Origin, CSP, artifact/report-preview |
 | `internal/marlen/legacy.go` | Тип `Legacy` — **не устаревший**, это мост к Python: `runPython`, `runSidecar(Stream)`, `buildPrompt`, `analyzeAI`, `chatAI`, `generateCard`, `staticPipeline`, `analyzeArchive` |
 | `internal/marlen/report_narrative.go` | Второй запрос в той же AI-сессии для полноценных разделов карточки ВПО; сохраняет `report-narrative.json` |
+| `internal/marlen/dynamic.go` | NDJSON-мост dynamic REMnux, whitelist progress events и компактный summary run/Evidence для чата |
 | `internal/marlen/workspace.go` | Чтение `case.json`, список кейсов, overview, library, caseDetail |
 | `internal/marlen/jobs.go` | `JobManager`: очередь, подписчики, события, restore из `logs/go-ui-jobs.jsonl`, блокировка чата |
 | `internal/marlen/stream.go` | `GET /api/jobs/stream` — NDJSON push (snapshot/state/event/ping) |
@@ -118,7 +119,7 @@ Python Web UI (старая):              harness.py ui → src/malware_harness
 |---|---|
 | `sidecar/index.mjs` | Официальный `@opencode/client`: список моделей, streaming-анализ, ответы на permission-запросы; редактирует секреты в выводе |
 | `sidecar/package.json` | Зависимость `@opencode/client`; ставится `npm ci --prefix sidecar` |
-| `plugins/marlen/index.mjs` | OpenCode plugin: агент `marlen`, tool `marlen_python` с permission-gate |
+| `plugins/marlen/index.mjs` | OpenCode plugin: агент `marlen`, REMnux tools и offer-only `marlen_dynamic_analysis` для кнопки подтверждения в чате |
 | `.opencode/plugins/llm-guard.ts` | Опциональный фильтр prompt injection (хук на tool input) |
 | `.opencode/scripts/llm_guard_scan.py` | Вызывается llm-guard; совместимость версии LLM Guard проверяйте отдельно |
 

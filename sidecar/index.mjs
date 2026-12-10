@@ -80,7 +80,7 @@ async function prepareSession(client, input, model, emit) {
       agent: "marlen",
       ...(model ? { model } : {}),
       location: { directory },
-      metadata: { marlen: true, sampleSHA256: input.sampleSHA256 || "", marlenToolset: 2, marlenPermissionMode: requestedMode },
+      metadata: { marlen: true, sampleSHA256: input.sampleSHA256 || "", marlenToolset: 3, marlenPermissionMode: requestedMode },
       permissions: sessionPermissions(requestedMode),
     })
     emit({ kind: "session", sessionID: session.id, model: session.model || model })
@@ -98,7 +98,7 @@ async function prepareSession(client, input, model, emit) {
     throw new Error("OpenCode session agent mismatch")
   }
   let previousSessionID = ""
-  if (session.metadata?.marlenToolset !== 2) {
+  if (session.metadata?.marlenToolset !== 3) {
     previousSessionID = session.id
     const transcript = await legacyTranscript(client, previousSessionID)
     session = await client.session.create({
@@ -106,7 +106,7 @@ async function prepareSession(client, input, model, emit) {
       agent: "marlen",
       ...(session.model ? { model: session.model } : {}),
       location: { directory },
-      metadata: { marlen: true, sampleSHA256: input.sampleSHA256, marlenToolset: 2, marlenPermissionMode: requestedMode, replacesSessionID: previousSessionID },
+      metadata: { marlen: true, sampleSHA256: input.sampleSHA256, marlenToolset: 3, marlenPermissionMode: requestedMode, replacesSessionID: previousSessionID },
       permissions: sessionPermissions(requestedMode),
     })
     if (transcript) {
@@ -114,7 +114,7 @@ async function prepareSession(client, input, model, emit) {
     }
   }
   if (session.agent !== "marlen") throw new Error("OpenCode session agent mismatch")
-  const metadata = { ...(session.metadata || {}), marlen: true, sampleSHA256: input.sampleSHA256, marlenToolset: 2, marlenPermissionMode: requestedMode }
+  const metadata = { ...(session.metadata || {}), marlen: true, sampleSHA256: input.sampleSHA256, marlenToolset: 3, marlenPermissionMode: requestedMode }
   await client.session.update({ sessionID: session.id, metadata, permissions: sessionPermissions(requestedMode) })
   session.metadata = metadata
   emit({ kind: "session", sessionID: session.id, model: session.model || null, ...(previousSessionID ? { replacesSessionID: previousSessionID } : {}) })

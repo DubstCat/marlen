@@ -83,6 +83,61 @@ class RemnuxUnitTests(WorkspaceTestCase):
                 run_dynamic_analysis(self.workspace, "CASE-TEST", sample["sha256"], confirmed=True)
             connection.assert_not_called()
 
+    def test_dynamic_progress_reports_each_mocked_stage_without_host_execution(self):
+        self.create_case()
+        self.fixture.write_bytes(b"\x7fELF\x02\x01\x01\x00synthetic-fixture-never-executed")
+        sample, _ = self.intake_fixture()
+        events = []
+
+        def fake_download(_connection, _remote, output_dir, _case_dir, *_args):
+            return {
+                "run_id": output_dir.name,
+                "backend": "remnux-native",
+                "runtime": "native",
+                "status": "completed",
+                "returncode": 0,
+                "finished_utc": "2026-01-01T00:00:00Z",
+                "isolation": {"status": "enforced"},
+                "artifacts": [],
+                "downloaded_files": [],
+                "download_skipped": [],
+            }
+
+        with (
+            patch("malware_harness.remnux.RemnuxSSH") as connection,
+            patch("malware_harness.remnux._upload_runner", return_value=REMOTE_BASE / "run"),
+            patch("malware_harness.remnux._download_run", side_effect=fake_download),
+            patch("malware_harness.remnux._cleanup_remote", return_value=True),
+            patch("malware_harness.cards.generate_sample_card", return_value={"pdf_path": "synthetic.pdf"}),
+        ):
+            instance = connection.return_value.__enter__.return_value
+            instance.settings = {}
+            instance.exec.return_value = {"returncode": 0}
+            result = run_dynamic_analysis(
+                self.workspace,
+                "CASE-TEST",
+                sample["sha256"],
+                confirmed=True,
+                progress=events.append,
+            )
+        self.assertEqual(result["run"]["status"], "completed")
+        self.assertEqual(
+            [(event["stage"], event["status"]) for event in events],
+            [(stage, status) for stage in ("validation", "connection", "upload", "execute", "download", "cleanup", "card") for status in ("started", "completed")],
+        )
+        instance.exec.assert_called_once()
+
+    def test_dynamic_progress_is_not_emitted_without_confirmation(self):
+        self.create_case()
+        sample, _ = self.intake_fixture()
+        events = []
+        with self.assertRaises(HarnessError):
+            run_dynamic_analysis(self.workspace, "CASE-TEST", sample["sha256"], confirmed=False, progress=events.append)
+        self.assertEqual(events, [])
+        with self.assertRaises(HarnessError):
+            run_dynamic_analysis(self.workspace, "CASE-TEST", sample["sha256"], confirmed=True, progress=events.append)
+        self.assertEqual([(event["stage"], event["status"]) for event in events], [("validation", "started")])
+
     def test_remote_cleanup_rejects_unsafe_path(self):
         connection = RemnuxSSH(self.workspace)
         with patch.object(connection, "exec") as mocked_exec:

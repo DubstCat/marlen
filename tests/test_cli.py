@@ -3,6 +3,7 @@ from __future__ import annotations
 import io
 import json
 from contextlib import redirect_stderr, redirect_stdout
+from unittest.mock import patch
 
 from _helpers import WorkspaceTestCase
 from malware_harness.cli import main
@@ -39,6 +40,22 @@ class CliTests(WorkspaceTestCase):
         code, output, _ = self.invoke("list-cases", "--json")
         self.assertEqual(code, 0)
         self.assertEqual(json.loads(output)[0]["case_id"], "CASE-CLI")
+
+    @patch("malware_harness.cli.run_dynamic_analysis")
+    def test_dynamic_progress_json_is_one_object_per_line(self, mocked_run):
+        def fake_run(_workspace, _case_id, _sample, **kwargs):
+            self.assertTrue(kwargs["confirmed"])
+            kwargs["progress"]({"stage": "validation", "status": "started", "message": "Проверка", "data": {}})
+            kwargs["progress"]({"stage": "validation", "status": "completed", "message": "Готово", "data": {}})
+            return {"run": {"run_id": "RUN-TEST", "status": "completed", "runtime": "native", "returncode": 0}, "card": {"pdf_path": "unused"}}
+
+        mocked_run.side_effect = fake_run
+        code, output, error = self.invoke("dynamic-remnux", "CASE-TEST", "a" * 64, "--execute-in-remnux", "--progress-json")
+        self.assertEqual(code, 0, error)
+        records = [json.loads(line) for line in output.splitlines()]
+        self.assertEqual([record["type"] for record in records], ["progress", "progress", "result"])
+        self.assertEqual(records[-1]["result"]["run"]["run_id"], "RUN-TEST")
+        self.assertEqual(len(output.splitlines()), 3)
 
     def test_missing_case_returns_clean_error(self):
         code, _, error = self.invoke("status", "DOES-NOT-EXIST")

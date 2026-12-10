@@ -20,6 +20,7 @@ test("Ask always preserves approval prompts except static REA", () => {
   assert.equal(effect(rules, "remnux_analyze_file"), "ask")
   assert.equal(effect(rules, "marlen_python_approve"), "ask")
   assert.equal(effect(rules, "marlen_unpack_approve"), "ask")
+  assert.equal(effect(rules, "marlen_dynamic_analysis"), "allow")
 })
 
 test("Ask if needed allows REMnux but asks for host MCP operations", () => {
@@ -30,6 +31,7 @@ test("Ask if needed allows REMnux but asks for host MCP operations", () => {
   assert.equal(effect(rules, "marlen_python_approve"), "allow")
   assert.equal(effect(rules, "marlen_unpack_approve"), "allow")
   assert.equal(effect(rules, "remnux_*"), "allow")
+  assert.equal(effect(rules, "marlen_dynamic_analysis"), "allow")
   assert.equal(effect(rules, "read"), "allow")
   assert.equal(effect(rules, "*"), "deny")
 })
@@ -45,6 +47,7 @@ test("Never ask allows isolated REMnux operations but blocks host MCP prompts", 
   assert.equal(effect(rules, "ghidra_*debug*"), "deny")
   assert.equal(effect(rules, "ghidra-mcp_*run*"), "deny")
   assert.equal(effect(rules, "rea_*debug*"), "deny")
+  assert.equal(effect(rules, "marlen_dynamic_analysis"), "allow")
   assert.equal(effect(rules, "read"), "allow")
   assert.equal(effect(rules, "*"), "deny")
 })

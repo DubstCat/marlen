@@ -338,6 +338,27 @@ td strong { color: var(--text); font-weight: 600; }
 .modal[open]::backdrop { animation: backdrop-in .18s ease-out; }
 @keyframes modal-in { from { opacity: 0; transform: translateY(8px) scale(.99); } to { opacity: 1; transform: translateY(0) scale(1); } }
 @keyframes backdrop-in { from { opacity: 0; } to { opacity: 1; } }
+.ai-dynamic-action { display: flex; align-items: center; justify-content: space-between; gap: 18px; margin: 12px 0; padding: 14px; border: 1px solid color-mix(in srgb, var(--accent) 38%, var(--border)); border-radius: 10px; background: color-mix(in srgb, var(--accent) 7%, var(--panel)); }
+.dynamic-run-result { margin: 12px 0; border: 1px solid var(--border); border-radius: 10px; background: var(--panel-soft); }
+.dynamic-run-result > summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; cursor: pointer; font-size: 13px; font-weight: 600; }
+.dynamic-run-content { padding: 0 14px 14px; }
+.dynamic-run-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 18px; margin: 0; }
+.dynamic-run-fields > div { min-width: 0; padding: 7px 0; border-top: 1px solid var(--border); }
+.dynamic-run-fields dt { color: var(--faint); font-size: 10px; text-transform: uppercase; }
+.dynamic-run-fields dd { margin: 3px 0 0; overflow-wrap: anywhere; color: var(--muted); font-size: 12px; }
+.dynamic-emulation, .dynamic-artifacts { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); }
+.dynamic-emulation p { margin: 4px 0; color: var(--muted); font-size: 12px; }
+.dynamic-api-names { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
+.dynamic-api-names code { padding: 3px 5px; border-radius: 4px; background: var(--panel); font-size: 10px; overflow-wrap: anywhere; }
+.dynamic-artifacts > div { display: grid; gap: 5px; margin-top: 8px; }
+.dynamic-artifact { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 5px 7px; border-radius: 5px; background: var(--panel); font-size: 11px; }
+.dynamic-artifact > span { min-width: 0; overflow-wrap: anywhere; }
+.dynamic-artifact .button { flex: 0 0 auto; }
+.dynamic-limitations { margin-top: 10px; color: var(--muted); font-size: 11px; }
+@media (max-width: 640px) { .dynamic-run-fields { grid-template-columns: 1fr; } .dynamic-artifact { align-items: stretch; flex-direction: column; } }
+.ai-dynamic-action p { margin: 5px 0 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.ai-dynamic-action .button { flex: 0 0 auto; }
+@media (max-width: 640px) { .ai-dynamic-action { align-items: stretch; flex-direction: column; } }
 .ai-permission, .ai-report-ready, .ai-virustotal { transition: border-color .18s ease, box-shadow .18s ease; }
 .ai-permission:hover, .ai-report-ready:hover, .ai-virustotal:hover { box-shadow: 0 4px 16px rgba(16, 24, 40, .06); }
 .chat-send-button, .chat-model-button { transition: background-color .16s ease, color .16s ease, box-shadow .16s ease, transform .1s ease; }
@@ -688,7 +709,9 @@ input, select, textarea { min-height: 42px; padding: 9px 12px; border-radius: 9p
 .vt-key-form input { flex: 1; min-width: 0; min-height: 32px; padding: 6px 9px; font-size: 12px; }
 .vt-key-form .button { flex: 0 0 auto; }
 .vt-key-note { display: block; margin-top: 6px; color: var(--faint); font-size: 11px; line-height: 1.45; }
-@media (max-width: 640px) { .vt-key-form { align-items: stretch; flex-direction: column; } }
+.vt-key-saved { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; padding: 8px 10px; border: 1px solid color-mix(in srgb, var(--green) 30%, var(--border)); border-radius: 7px; background: color-mix(in srgb, var(--green) 6%, var(--panel)); }
+.vt-key-saved > span { color: var(--green); font-size: 12px; font-weight: 600; }
+@media (max-width: 640px) { .vt-key-form, .vt-key-saved { align-items: stretch; flex-direction: column; } }
 .ai-virustotal-details { margin-top: 6px; }
 .ai-virustotal-details summary { color: var(--muted); font-size: 12px; cursor: pointer; }
 .vt-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; margin: 10px 0 0; }
