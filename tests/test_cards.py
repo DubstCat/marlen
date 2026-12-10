@@ -228,6 +228,69 @@ class SampleCardTests(WorkspaceTestCase):
         self.assertIn("Response.End", network)
         self.assertIn("статические IL-действия", network)
 
+    def test_report_narrative_populates_every_template_section(self):
+        case_dir = self.create_case("CASE-REPORT-NARRATIVE")
+        sample, _ = self.intake_fixture("CASE-REPORT-NARRATIVE")
+        static_dir = case_dir / "artifacts" / "static" / sample["sha256"]
+        static_dir.mkdir(parents=True, exist_ok=True)
+        write_json(static_dir / "ai-analysis.json", {
+            "result": {"deep_analysis": {"payload": {"path": "payload.dll", "sha256": "a" * 64}}},
+        })
+        write_json(static_dir / "recursive-summary.json", {
+            "status": "completed",
+            "nodes": [{"name": "raw-container.txt", "size": 10, "file_type": {"kind": "text"}, "analysis": {}}],
+        })
+        narrative = {
+            "sample_type": "управляемая PE32 DLL (.NET Framework 4.0), ASP.NET-страница с фиксированным RCE",
+            "development_tools": "ASP.NET / .NET Framework 4.0 / System.Web.UI.Page; язык исходника не установлен.",
+            "base": "Статический конструктор создаёт WScript.Shell, выполняет встроенную команду и возвращает stdout через HttpResponse.Write.",
+            "dependencies": "CreateObject и позднее связывание Exec/StdOut/ReadAll; Response.End завершает ответ.",
+            "persistence": "Механизмов автозапуска в проанализированном IL не обнаружено.",
+            "privileges": "Повышение привилегий не обнаружено; команда получила бы права рабочего процесса веб-сервера.",
+            "loaders": "Промежуточные загрузчики не обнаружены; активация связана с инициализацией класса ASP.NET.",
+            "collection": "Самостоятельный сбор данных не обнаружен; читается только stdout встроенной команды.",
+            "processes": "Ожидаемая по IL цепочка: w3wp.exe → WScript.Shell.Exec → cmd.exe; динамически не наблюдалась.",
+            "filesystem": "Создания, изменения или удаления файлов в проанализированном IL не обнаружено.",
+            "registry": "Операций с реестром в проанализированном IL не обнаружено.",
+            "other": "Признаком для расследования является использование WScript.Shell внутри ASP.NET-кода.",
+            "network_signatures": "Внешние C2, URL, домены и IP-адреса в IL не обнаружены.",
+            "network_interaction": "Отдельный C2 не выявлен; вывод возвращается в HTTP-ответе через HttpResponse.Write.",
+            "anti_analysis": "Методы защиты от запуска в контролируемой среде не обнаружены.",
+            "obfuscation": "Явная обфускация или упаковка не установлена; энтропия сама по себе не доказывает обфускацию.",
+            "bypass": "Методы обхода защитных средств в проанализированном IL не обнаружены.",
+            "encryption": "Алгоритмы шифрования строк не обнаружены; команда присутствует в открытом виде.",
+            "_meta": {"engine": "unit-test"},
+        }
+        write_json(static_dir / "report-narrative.json", narrative)
+        result = generate_sample_card(
+            self.workspace,
+            "CASE-REPORT-NARRATIVE",
+            sample["sha256"],
+            verdict="malicious",
+            confidence="high",
+            verdict_notes="Короткий verdict не должен заменять предметный базовый раздел.",
+        )
+        card = result["card"]
+        self.assertEqual(card["deep_analysis"]["base"], narrative["base"])
+        self.assertEqual(card["deep_analysis"]["payload"]["path"], "payload.dll")
+        self.assertTrue(any(item["path"].endswith("report-narrative.json") for item in card["evidence"]))
+        from docx import Document
+        document = Document(Path(result["output_dir"]) / "Карточка ВПО.docx")
+        self.assertIn(narrative["sample_type"], document.tables[1].rows[1].cells[2].text)
+        self.assertEqual(document.tables[2].rows[1].cells[1].text, narrative["base"])
+        self.assertNotIn("raw-container.txt", document.tables[2].rows[1].cells[1].text)
+        self.assertEqual(document.tables[3].rows[6].cells[2].text, narrative["registry"])
+        self.assertEqual(document.tables[3].rows[7].cells[2].text, narrative["other"])
+        self.assertEqual(document.tables[4].rows[2].cells[1].text, narrative["network_interaction"])
+        self.assertEqual(document.tables[5].rows[2].cells[1].text, narrative["obfuscation"])
+        self.assertEqual(document.tables[5].rows[4].cells[1].text, narrative["encryption"])
+        import fitz
+        pdf = fitz.open(Path(result["output_dir"]) / "Карточка ВПО.pdf")
+        text = "\n".join(page.get_text() for page in pdf)
+        self.assertIn("WScript.Shell", text)
+        self.assertIn("Лицо, ответственное за анализ", text)
+        self.assertIn("Основной объект", text)
+
     def test_dynamic_emulation_is_included_in_card(self):
         case_dir = self.create_case("CASE-DYNAMIC-CARD")
         sample, _ = self.intake_fixture("CASE-DYNAMIC-CARD")

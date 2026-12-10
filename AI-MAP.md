@@ -101,6 +101,7 @@ Python Web UI (старая):              harness.py ui → src/malware_harness
 | `cmd/marlen/main.go` | Разбор флагов, `ResolveAppRoot`, `ResolveWorkspace`, запуск сервера |
 | `internal/marlen/server.go` | `Server`, `routes()`, `routeAPI()` (все `/api/*`), token/Host/Origin, CSP, artifact/report-preview |
 | `internal/marlen/legacy.go` | Тип `Legacy` — **не устаревший**, это мост к Python: `runPython`, `runSidecar(Stream)`, `buildPrompt`, `analyzeAI`, `chatAI`, `generateCard`, `staticPipeline`, `analyzeArchive` |
+| `internal/marlen/report_narrative.go` | Второй запрос в той же AI-сессии для полноценных разделов карточки ВПО; сохраняет `report-narrative.json` |
 | `internal/marlen/workspace.go` | Чтение `case.json`, список кейсов, overview, library, caseDetail |
 | `internal/marlen/jobs.go` | `JobManager`: очередь, подписчики, события, restore из `logs/go-ui-jobs.jsonl`, блокировка чата |
 | `internal/marlen/stream.go` | `GET /api/jobs/stream` — NDJSON push (snapshot/state/event/ping) |
@@ -155,7 +156,8 @@ Python Web UI (старая):              harness.py ui → src/malware_harness
    - `Legacy.buildPrompt` собирает компактный Evidence-промпт
    - `sidecar/index.mjs analyze-stream` → OpenCode session → поток событий в job
    - ответ парсится в `AIResult` → `artifacts/static/<sha>/ai-analysis.json`
-   - `generateCard` → `python harness.py card …` → `report/<sha>/Отчёт.*` или `Карточка ВПО.*`
+   - для suspicious/malicious второй запрос в той же сессии → `report-narrative.json` с предметными разделами
+   - `generateAIReport` → `python harness.py card …` → `report/<sha>/Отчёт.*` или `Карточка ВПО.*`
 4. **Dynamic** (`action=dynamic`) требует `confirmation="EXECUTE_IN_REMNUX"` + `acknowledge_isolated_vm`; затем `dynamic-remnux` → REMnux → повторный AI-разбор → карточка.
 5. **Чат** (`POST /api/chat`) — `Legacy.chatAI` через тот же sidecar, сессия привязана к `(case_id, sha)`; чат идёт параллельно pipeline (`SubmitConcurrent`), но повторный чат в ту же AI-сессию сериализуется (`TrySubmitChat`).
 6. **Просмотр** — `/api/artifact` (только разрешённые пути, никогда `samples/original`), `/api/report-preview` (PDF→PNG через `tools/render_pdf.py`, кэш в `report/<sha>/preview/`).

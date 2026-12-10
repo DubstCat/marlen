@@ -685,7 +685,7 @@ func (l *Legacy) staticPipeline(ctx context.Context, caseID, sha string, model M
 	if err != nil {
 		return nil, err
 	}
-	if err := l.generateCard(ctx, caseID, sha, analysis, emit); err != nil {
+	if err := l.generateAIReport(ctx, caseID, sha, analysis, permissionMode, emit); err != nil {
 		return nil, err
 	}
 	return map[string]any{"stage": "report", "verdict": analysis.Result.Verdict, "confidence": analysis.Result.Confidence, "model": analysis.Model, "reason": analysis.Result.Reason, "analysis_path": fmt.Sprintf("artifacts/static/%s/ai-analysis.json", sha)}, nil

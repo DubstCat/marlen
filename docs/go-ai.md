@@ -9,6 +9,7 @@
 - `internal/marlen/jobs.go` — последовательная очередь case/REMnux jobs и независимые интерактивные chat-jobs;
 - `internal/marlen/plugin.go` + `plugins/marlen` — generated workspace plugin и узкий REMnux Python tool;
 - `internal/marlen/legacy.go` — Python workers, OpenCode sidecar и AI pipeline;
+- `internal/marlen/report_narrative.go` — второй проход по сессии для предметных разделов карточки ВПО;
 - `internal/marlen/static` — HTML/CSS/JS UI.
 
 OpenCode вызывается через `sidecar/index.mjs` и официальный `@opencode/client` **2.4.4**. Sidecar использует `Service.ensure()` для discovery локального OpenCode service. AI-pipeline всегда использует OpenCode session с `session.reasoning.*`, `session.text.*` и `session.tool.*` событиями; отдельного stateless- или fallback-пути нет.
@@ -47,7 +48,9 @@ Portable сборка: `python tools/build_portable.py --target windows-amd64` �
 6. Go формирует компактный prompt: sample identity, triage (12k), IOC (8k), до 60 suspicious/80 total строк по 512 символов (секция ≤18k), archive (10k), recursive graph (14k), VirusTotal (12k) и, при наличии, последний dynamic result (10k); общий budget 48k. Недоверенные строки явно помечаются как данные, а не инструкции. Для ZIP явно разграничиваются container-scoped triage/strings/IOC и предметный verdict по содержимому archive/recursive Evidence. VirusTotal используется только как внешний контекст для сверки, а не самостоятельное доказательство verdict/family. Модели не нужно повторно читать большие исходные файлы без конкретной причины.
 7. Sidecar вызывает выбранную модель через OpenCode.
 8. Go проверяет JSON: `verdict`, `confidence`, `reason`, `summary`, `family`, `limitations`.
-9. Go записывает `artifacts/static/<sha256>/ai-analysis.json` и вызывает шаблонный DOCX/PDF generator с этим verdict.
+9. Go записывает `artifacts/static/<sha256>/ai-analysis.json`.
+10. Для suspicious/malicious Go повторно обращается к той же модели в той же session и просит заполнить предметные поля карточки по Evidence, декомпиляции и tool output из чата. Строгий JSON проверяется на обязательные строковые поля и лимиты; narrative сохраняется в `report-narrative.json`, а его промежуточный JSON не дублируется в UI как большой ответ.
+11. Go вызывает шаблонный DOCX/PDF generator с исходным verdict и narrative-полями. Для legitimate/unknown второй проход не нужен и не выполняется.
 
 `unknown` не используется как автоматический fallback. Он допустим только если модель выбрала его из-за реального недостатка Evidence. Ошибка модели, provider, 429, invalid JSON или timeout завершает job как `failed`.
 
@@ -68,7 +71,7 @@ Free usage limit/429 — ошибка генерации. Она не означ
 - SHA-256 prompt, чтобы не сохранять весь prompt с потенциально чувствительными строками;
 - sessionID для продолжения чата; inboxID и control records дополнительно находятся в job journal.
 
-Вердикт модели — **inference**, а не доказательство. Оценивайте его вместе с исходными triage, code-backed static и dynamic Evidence. Шаблон отчёта включает reason и модель как источник verdict.
+Вердикт модели — **inference**, а не доказательство. Оценивайте его вместе с исходными triage, code-backed static и dynamic Evidence. Шаблон отчёта включает reason и модель как источник verdict. `report-narrative.json` также является интерпретацией модели: `_meta` фиксирует модель, session ID, время и SHA-256 prompt, а Evidence index карточки связывает файл с его SHA-256. Отрицательные формулировки ограничиваются фактически проверенной областью и не заменяют dynamic observation.
 
 ## Проверка
 
