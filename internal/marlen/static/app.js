@@ -772,10 +772,12 @@ function renderAnalysis() {
   }
   $("#cases-list").innerHTML = state.cases.map((record) => {
     const title = record.title && record.title !== record.case_id ? record.title : record.case_id;
+    const caseActive = !["closed", "archived"].includes(record.status);
+    const activeJob = state.jobs.some((job) => job.case_id === record.case_id && job.action !== "chat" && ["queued", "running"].includes(job.state));
     return `<article class="case-card" tabindex="0" role="button" data-open-case="${escapeHtml(record.case_id)}" aria-label="Открыть ${escapeHtml(record.case_id)}">
       <h3>${escapeHtml(title)}</h3>
       <p class="case-id mono">${escapeHtml(record.case_id)}</p>
-      <div class="case-card-footer"><span>${badge(record.status)}</span><span>${record.sample_count || 0} файл(ов) · ${formatDate(record.updated_utc)}</span><span>→</span></div>
+      <div class="case-card-footer"><label class="analysis-status-toggle ${caseActive ? "active" : ""}" title="${activeJob ? "Дождитесь завершения анализа" : "Переключить активность анализа"}"><input type="checkbox" data-case-active-toggle data-case-id="${escapeHtml(record.case_id)}" ${caseActive ? "checked" : ""} ${activeJob ? "disabled" : ""} aria-label="Анализ ${escapeHtml(title)} активен"><span class="analysis-status-track"><span></span></span><span>${caseActive ? "Активный" : "Неактивный"}</span></label><span>${record.sample_count || 0} файл(ов) · ${formatDate(record.updated_utc)}</span><span>→</span></div>
     </article>`;
   }).join("");
 }
@@ -1332,6 +1334,7 @@ async function approveAllPermissions() {
 }
 
 async function handleClick(event) {
+  if (event.target.matches("[data-case-active-toggle]")) return;
   const route = event.target.closest("[data-route]");
   if (route) {
     if (route.hasAttribute("data-analysis-home")) { showAnalysisList(); return; }
@@ -1441,9 +1444,10 @@ async function handleClick(event) {
 async function handleChange(event) {
   if (event.target.matches("[data-case-active-toggle]")) {
     const checked = event.target.checked;
+    const caseID = event.target.dataset.caseId || state.caseId;
     event.target.disabled = true;
     try {
-      await api(`/api/cases/${encodeURIComponent(state.caseId)}/status`, {method:"POST", json:{status:checked ? "open" : "closed", analyst:state.currentCase.case.analyst || "web-ui", notes:checked ? "Analysis reactivated in Web UI" : "Analysis marked inactive in Web UI"}});
+      await api(`/api/cases/${encodeURIComponent(caseID)}/status`, {method:"POST", json:{status:checked ? "open" : "closed", analyst:state.currentCase?.case?.analyst || "web-ui", notes:checked ? "Analysis reactivated in Web UI" : "Analysis marked inactive in Web UI"}});
       toast(checked ? "Анализ отмечен активным" : "Анализ отмечен неактивным", "success");
       await refreshAll();
     } catch (error) {
