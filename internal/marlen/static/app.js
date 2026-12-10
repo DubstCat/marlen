@@ -714,13 +714,14 @@ function analysisTracker(sample, caseRecord, jobs) {
   const aiAnalysis = analyses.ai_analysis;
   const activeJob = jobs.some((job) => job.action !== "chat" && ["queued", "running"].includes(job.state));
   const verdict = sample.verdict || aiAnalysis?.verdict || "";
+  const caseActive = !["closed", "archived"].includes(caseRecord.status);
   return `<div class="analysis-focus chat-focus">
     <button class="text-button analysis-back" data-route="analysis" data-analysis-home>← Все анализы</button>
     <div class="analysis-file-line">
       <div class="analysis-file-main">
         <h2>${escapeHtml(sample.original_name)}</h2>
         <p>${formatBytes(sample.size)} · добавлен ${formatDate(sample.acquired_utc)}</p>
-        <div class="analysis-badges">${verdict ? badge(verdict) : ""}${aiAnalysis ? `<span class="muted">AI: ${escapeHtml(aiAnalysis.confidence || "—")}</span>` : ""}</div>
+        <div class="analysis-badges">${verdict ? badge(verdict) : ""}${aiAnalysis ? `<span class="muted">AI: ${escapeHtml(aiAnalysis.confidence || "—")}</span>` : ""}<label class="analysis-status-toggle ${caseActive ? "active" : ""}" title="${activeJob ? "Дождитесь завершения анализа" : "Переключить активность анализа"}"><input type="checkbox" data-case-active-toggle ${caseActive ? "checked" : ""} ${activeJob ? "disabled" : ""} aria-label="Анализ активен"><span class="analysis-status-track"><span></span></span><span>${caseActive ? "Активный" : "Неактивный"}</span></label></div>
       </div>
       <div class="analysis-primary-actions">
         ${report.pdf ? `<button class="button small primary" data-artifact-case="${escapeHtml(caseRecord.case_id)}" data-artifact-path="${escapeHtml(report.pdf)}" data-inline="1">Открыть отчёт</button><button class="button small ghost" data-artifact-case="${escapeHtml(caseRecord.case_id)}" data-artifact-path="${escapeHtml(report.pdf)}" data-inline="0">Скачать PDF</button>` : ""}
@@ -1438,6 +1439,22 @@ async function handleClick(event) {
 }
 
 async function handleChange(event) {
+  if (event.target.matches("[data-case-active-toggle]")) {
+    const checked = event.target.checked;
+    event.target.disabled = true;
+    try {
+      await api(`/api/cases/${encodeURIComponent(state.caseId)}/status`, {method:"POST", json:{status:checked ? "open" : "closed", analyst:state.currentCase.case.analyst || "web-ui", notes:checked ? "Analysis reactivated in Web UI" : "Analysis marked inactive in Web UI"}});
+      toast(checked ? "Анализ отмечен активным" : "Анализ отмечен неактивным", "success");
+      await refreshAll();
+    } catch (error) {
+      event.target.checked = !checked;
+      event.target.closest(".analysis-status-toggle")?.classList.toggle("active", !checked);
+      toast("Не удалось изменить статус анализа", "error", error.message);
+    } finally {
+      event.target.disabled = false;
+    }
+    return;
+  }
   if (event.target.matches("[data-permission-mode]")) {
     const mode = ["always", "needed", "never"].includes(event.target.value) ? event.target.value : "always";
     state.permissionMode = mode;
