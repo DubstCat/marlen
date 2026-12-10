@@ -3,6 +3,9 @@
 const TOKEN_KEY = `malre-token-${location.host}`;
 const MODEL_KEY = `marlen-selected-model-${location.host}`;
 const PERMISSION_MODE_KEY = `marlen-permission-mode-${location.host}`;
+const THEME_KEY = `marlen-theme-${location.host}`;
+let storedTheme = "light";
+try { if (localStorage.getItem(THEME_KEY) === "dark") storedTheme = "dark"; } catch (_) { /* optional storage */ }
 let storedPermissionMode = "always";
 try {
   const saved = localStorage.getItem(PERMISSION_MODE_KEY);
@@ -30,6 +33,8 @@ const state = {
   defaultModel: null,
   selectedModel: storedModel,
   permissionMode: storedPermissionMode,
+  theme: storedTheme,
+  uiPreferences: null,
   reportPreview: null,
   reportObjectUrls: [],
   reportZoom: 2,
@@ -82,6 +87,36 @@ const formatDate = (value) => {
 const badge = (value, label = "") => `<span class="badge ${escapeHtml(value || "unknown")}">${escapeHtml(label || value || "unknown")}</span>`;
 const emptyState = (title, text) => `<div class="empty-state"><strong>${escapeHtml(title)}</strong>${escapeHtml(text)}</div>`;
 const jobLabel = (action) => ({pipeline:"Анализ файла",triage:"Проверка файла",iocs:"Поиск индикаторов",dynamic:"Запуск в песочнице",card:"Отчёт",chat:"Сообщение",verify:"Проверка целостности",summary:"Сводка","remnux-check":"Проверка песочницы","remnux-prepare":"Подготовка песочницы"})[action] || action;
+
+function applyTheme(theme) {
+  state.theme = theme === "dark" ? "dark" : "light";
+  document.documentElement.dataset.theme = state.theme;
+  try { localStorage.setItem(THEME_KEY, state.theme); } catch (_) { /* optional storage */ }
+  const button = $("#theme-toggle");
+  if (button) button.textContent = `Тема: ${state.theme === "dark" ? "тёмная" : "светлая"}`;
+}
+
+async function loadUIPreferences() {
+  const preferences = await api("/api/ui-preferences");
+  state.uiPreferences = preferences;
+  applyTheme(preferences.theme);
+  if (!preferences.setup_complete) showSetup();
+}
+
+async function saveThemePreference(theme, setupComplete = true, workspace = "", remnuxPassword = "") {
+  const response = await api("/api/ui-preferences", {method:"POST", json:{theme, setup_complete:setupComplete, workspace, remnux_password:remnuxPassword}});
+  state.uiPreferences = response;
+  applyTheme(theme);
+  return response;
+}
+
+function showSetup() {
+  $("#setup-workspace").value = state.overview?.workspace || "";
+  applyTheme(state.theme);
+  $("#setup-dialog").showModal();
+}
+
+applyTheme(state.theme);
 
 function showAuth() {
   const dialog = $("#auth-dialog");
@@ -1334,7 +1369,7 @@ async function approveAllPermissions() {
 }
 
 async function handleClick(event) {
-  if (event.target.matches("[data-case-active-toggle]")) return;
+  if (event.target.closest(".analysis-status-toggle")) return;
   const route = event.target.closest("[data-route]");
   if (route) {
     if (route.hasAttribute("data-analysis-home")) { showAnalysisList(); return; }
@@ -1356,6 +1391,11 @@ async function handleClick(event) {
   if (action?.dataset.action === "variant") {
     renderVariantPicker();
     $("#variant-dialog").showModal();
+    return;
+  }
+  if (action?.dataset.action === "theme") {
+    try { await saveThemePreference(state.theme === "dark" ? "light" : "dark", true); }
+    catch (error) { toast("Не удалось сменить тему", "error", error.message); }
     return;
   }
   if (action?.dataset.action === "workspace") {
@@ -1481,6 +1521,31 @@ async function handleChange(event) {
 }
 
 function bindForms() {
+  $("#setup-form").addEventListener("change", (event) => {
+    if (event.target.name === "setup-theme") applyTheme(event.target.value);
+  });
+  $("#setup-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const prepare = event.submitter?.dataset.setupPrepare === "1";
+    const buttons = $$("button", event.target);
+    buttons.forEach((button) => { button.disabled = true; });
+    try {
+      const theme = event.target.querySelector('[name="setup-theme"]:checked').value;
+      const workspace = $("#setup-workspace").value.trim();
+      await saveThemePreference(theme, true, workspace, prepare ? $("#setup-remnux-password").value : "");
+      $("#setup-dialog").close();
+      if (prepare) {
+        await api("/api/remnux", {method:"POST", json:{action:"prepare"}});
+        navigate("sandbox");
+        toast("REMnux preparation запущена", "success");
+      }
+      await refreshAll();
+    } catch (error) {
+      toast("Не удалось сохранить первую настройку", "error", error.message);
+    } finally {
+      buttons.forEach((button) => { button.disabled = false; });
+    }
+  });
   const reportContainer = $("#report-page-container");
   reportContainer.addEventListener("wheel", (event) => {
     if (!state.reportPreview) return;
@@ -1623,6 +1688,7 @@ async function initialize() {
   routeFromHash();
   if (!state.token) { showAuth(); renderRoute(); return; }
   await Promise.all([refreshAll({quiet:false}), loadModels()]);
+  await loadUIPreferences();
   state.initialized = true;
   setInterval(() => { if (!document.hidden) refreshAll(); }, 4000);
 }

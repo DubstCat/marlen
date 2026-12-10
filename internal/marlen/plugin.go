@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 )
@@ -40,6 +41,14 @@ func installAIPlugin(legacy *Legacy) error {
 	template, err := os.ReadFile(filepath.Join(legacy.AppRoot, "plugins", "marlen", "index.mjs"))
 	if err != nil {
 		return fmt.Errorf("MARLEN OpenCode plugin не найден: %w", err)
+	}
+	modulePath := filepath.Join(legacy.AppRoot, "plugins", "marlen", "node_modules", "@opencode", "plugin", "dist", "promise", "index.js")
+	if info, statErr := os.Stat(modulePath); statErr == nil && !info.IsDir() {
+		moduleURL := (&url.URL{Scheme: "file", Path: filepath.ToSlash(modulePath)}).String()
+		if filepath.VolumeName(modulePath) != "" {
+			moduleURL = "file:///" + filepath.ToSlash(modulePath)
+		}
+		template = bytes.Replace(template, []byte(`from "@opencode/plugin"`), []byte(fmt.Sprintf("from %q", moduleURL)), 1)
 	}
 	if err := writeFileIfChanged(filepath.Join(target, "index.mjs"), template); err != nil {
 		return fmt.Errorf("не удалось установить MARLEN plugin: %w", err)

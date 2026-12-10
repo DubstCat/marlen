@@ -18,6 +18,7 @@ FILES = [
     "Отчёт.docx", "Отчёт.pdf", "Карточка ВПО пустая.docx",
     "sidecar/index.mjs", "sidecar/permissions.mjs", "sidecar/package.json", "sidecar/package-lock.json",
     "plugins/marlen/index.mjs", "tools/render_pdf.py", "tools/extract_inno_setup.py",
+    "installer/Launch-Marlen.ps1", "installer/marlen.ico", "docs/remnux.md", "docs/virustotal.md", "docs/windows-installer.md",
 ]
 TREES = ["src", "templates"]
 
@@ -46,14 +47,17 @@ def copy_application(staging: Path) -> None:
 def write_launch_notes(staging: Path, target: str, node_modules_included: bool) -> None:
     executable = TARGETS[target][2]
     node_note = "Platform-matching Node dependencies are included." if node_modules_included else "Run `npm ci --prefix sidecar` on the target OS before first launch."
+    runtime_ready = (staging / "runtime" / "python" / "python.exe").is_file() and (staging / "runtime" / "node" / "node.exe").is_file()
+    if runtime_ready:
+        runtime_note = "Python, Python packages, Node.js, sidecar modules and OpenCode CLI are bundled. Launch with `powershell -ExecutionPolicy Bypass -File Launch-Marlen.ps1`."
+    else:
+        runtime_note = f"Prerequisites on the target computer: Python 3.10+, Node.js 22+, OpenCode 2.x CLI/service and the model provider configuration. Python reporting dependencies: `python -m pip install -e \".[report,docx]\"` (add `remnux` and `pe` when needed). {node_note}"
     text = f"""# MARLEN portable ({target})
 
-Prerequisites on the target computer: Python 3.10+, Node.js 22+, OpenCode 2.x CLI/service and the model provider configuration.
-Python reporting dependencies: `python -m pip install -e ".[report,docx]"` (add `remnux` and `pe` when needed).
-{node_note}
+{runtime_note}
 
 Run from any current directory:
-- Windows: `{executable} --workspace "C:\\path\\workspace"`
+- Windows without bundled runtime: `{executable} --workspace "C:\\path\\workspace"`
 - Linux: `chmod +x {executable} && ./{executable} --workspace /path/to/workspace`
 
 `--app-root` is normally unnecessary: the executable directory is detected automatically. `--root` is a compatibility alias for `--workspace`.
@@ -103,6 +107,9 @@ def build(target: str, output: Path, no_node_modules: bool) -> Path:
         if not modules.is_dir():
             raise FileNotFoundError("sidecar/node_modules is missing; run npm ci --prefix sidecar")
         shutil.copytree(modules, staging / "sidecar" / "node_modules", ignore=ignore_files)
+    plugin_modules = ROOT / "plugins" / "marlen" / "node_modules"
+    if plugin_modules.is_dir():
+        shutil.copytree(plugin_modules, staging / "plugins" / "marlen" / "node_modules", ignore=ignore_files)
     write_launch_notes(staging, target, include_node)
     write_checksums(staging)
     archive = output / f"marlen-{target}.zip"

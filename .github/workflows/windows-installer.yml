@@ -1,0 +1,95 @@
+name: windows-installer
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  build-installer:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+
+      - name: Setup Go
+        uses: actions/setup-go@d35c59abb061a8f3c997dbb4f07c0c39441b02d6
+        with:
+          go-version: "1.25.x"
+
+      - name: Setup Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4f3d4b53fbb0b27
+        with:
+          python-version: "3.13.9"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6821e1b
+        with:
+          node-version: "22.24.0"
+
+      - name: Install test dependencies
+        shell: pwsh
+        run: |
+          python -m pip install -e ".[pe,remnux,report,docx]"
+          npm ci --prefix sidecar
+
+      - name: Run tests
+        shell: pwsh
+        run: |
+          python -m unittest discover -s tests -v
+          go test ./...
+          go vet ./...
+          node --check internal/marlen/static/app.js
+          node --check sidecar/index.mjs
+          node --check plugins/marlen/index.mjs
+          node --test sidecar/permissions.test.mjs
+
+      - name: Build portable application
+        shell: pwsh
+        run: python tools/build_portable.py --target windows-amd64
+
+      - name: Bundle verified runtimes
+        shell: pwsh
+        run: python tools/fetch_windows_dependencies.py dist/marlen-windows-amd64
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: choco install innosetup --no-progress -y
+
+      - name: Compile installer
+        shell: pwsh
+        run: |
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/Qp" "installer/marlen.iss"
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed" }
+
+      - name: Install silently and smoke test
+        shell: pwsh
+        run: |
+          $setup = Resolve-Path "dist/MARLENSetup.exe"
+          $process = Start-Process -FilePath $setup -ArgumentList "/VERYSILENT", "/NORESTART" -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "Silent installation failed: $($process.ExitCode)" }
+          & "tools/smoke_windows_installer.ps1" -Staging "$env:LOCALAPPDATA\Programs\MARLEN"
+          $uninstaller = Join-Path $env:LOCALAPPDATA "Programs\MARLEN\unins000.exe"
+          if (Test-Path $uninstaller) { & $uninstaller "/VERYSILENT" "/NORESTART" }
+
+      - name: Generate checksums
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash -Algorithm SHA256 "dist/MARLENSetup.exe").Hash.ToLowerInvariant()
+          Set-Content -Path "dist/MARLENSetup.sha256" -Value "$hash  MARLENSetup.exe" -NoNewline
+
+      - name: Upload installer
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: marlen-windows-installer
+          path: |
+            dist/MARLENSetup.exe
+            dist/MARLENSetup.sha256
+            dist/marlen-windows-amd64.zip
+            dist/marlen-windows-amd64/runtime-provenance.json
+          if-no-files-found: error

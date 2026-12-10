@@ -16,6 +16,10 @@ go run ./cmd/marlen --no-browser
 
 Команда выведет URL с access token и откроет браузер (уберите `--no-browser`, чтобы открыть автоматически). Go-приложение использует официальный `@opencode/client` через локальный sidecar; модель AI-анализа выбирается в UI. Подробности — [docs/go-ai.md](docs/go-ai.md). Панель слушает только loopback и включает список «Анализы», chat-centric анализ образца, библиотеку «Образцы», «Песочницу» и PDF viewer. Страница анализа — единая беседа: дешёвые scripts сначала собирают компактные стартовые Evidence, затем модель отвечает и может вызывать разрешённые tools. ID анализа создаётся автоматически. Drag-and-drop файла на «Анализ» сразу запускает базовый и статический анализ; на экране остаются только имя файла, этапы и кнопки отчёта. Поддерживаются ZIP-архивы с паролем по умолчанию `infected`; распаковка выполняется только в REMnux с лимитами и без запуска членов. PDF и DOCX формируются по шаблонам `Отчёт.docx/.pdf` для легитимных/unknown и `Карточка ВПО пустая.docx` для suspicious/malicious. Preview поддерживает страницы, масштаб кнопками/колёсиком и drag-to-pan. Динамический анализ запускается отдельной кнопкой с подтверждением. См. [docs/ui.md](docs/ui.md) и [docs/cards.md](docs/cards.md).
 
+### Windows installer
+
+`MARLENSetup.exe` устанавливает per-user программу с ярлыками, bundled Python/Node/OpenCode и мастером первой настройки светлой/тёмной темы, workspace и REMnux. Системные Python/Node не нужны. Сборка выполняется в GitHub Actions по тегу `v*` или вручную; артефакт содержит installer, SHA-256, portable ZIP и runtime provenance. Подробности — [docs/windows-installer.md](docs/windows-installer.md).
+
 ### Portable Windows/Linux
 
 ```powershell

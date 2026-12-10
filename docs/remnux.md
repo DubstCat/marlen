@@ -27,6 +27,8 @@ Harness управляет отдельной VirtualBox VM `remnux-noble-amd64-
 
 ## Проверка и подготовка
 
+Windows installer включает мастер первой настройки, который может записать локальный SSH password и вызвать `remnux-prepare` по явному выбору пользователя. Скачивание/импорт VM и VirtualBox остаются отдельными шагами, а prepare не является их заменой. См. [Windows installer](windows-installer.md).
+
 ```powershell
 python harness.py remnux-check
 python harness.py remnux-prepare

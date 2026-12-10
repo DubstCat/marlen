@@ -41,8 +41,15 @@ func ResolveAppRoot(explicit, cwd string) (string, error) {
 	return "", errors.New("не найден каталог приложения MARLEN (harness.py и sidecar/index.mjs); используйте --app-root или MALRE_APP_ROOT")
 }
 
+func marlenConfigPath(appRoot, name string) string {
+	if directory := os.Getenv("MALRE_CONFIG_HOME"); directory != "" {
+		return filepath.Join(directory, name)
+	}
+	return filepath.Join(appRoot, "config", name)
+}
+
 func WorkspacePreference(appRoot string) string {
-	data, err := os.ReadFile(filepath.Join(appRoot, "config", "marlen-workspace.json"))
+	data, err := os.ReadFile(marlenConfigPath(appRoot, "marlen-workspace.json"))
 	if err != nil {
 		return ""
 	}
@@ -56,7 +63,7 @@ func WorkspacePreference(appRoot string) string {
 }
 
 func saveWorkspacePreference(appRoot, workspace string) error {
-	return writeJSONAtomic(filepath.Join(appRoot, "config", "marlen-workspace.json"), map[string]string{"workspace": workspace})
+	return writeJSONAtomic(marlenConfigPath(appRoot, "marlen-workspace.json"), map[string]string{"workspace": workspace})
 }
 
 func ResolveWorkspace(explicit, compatibilityRoot, cwd string) (string, error) {

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light">
+  <meta name="color-scheme" content="light dark">
   <title>MARLEN — анализ файлов</title>
   <link rel="stylesheet" href="/styles.css">
 </head>
@@ -23,6 +23,7 @@
       <div class="sidebar-footer">
         <div class="mini-label">Папка проекта</div>
         <button class="workspace-path workspace-button" data-action="workspace" title="Сменить папку проекта"><span id="workspace-path">Загрузка…</span><span>Сменить →</span></button>
+        <button id="theme-toggle" class="workspace-button" data-action="theme" title="Переключить светлую и тёмную тему">Тема</button>
         <div class="sidebar-version">Версия <span id="ui-version">—</span></div>
       </div>
     </aside>
@@ -70,6 +71,24 @@
       </div>
     </main>
   </div>
+
+  <dialog id="setup-dialog" class="modal wide-modal">
+    <form id="setup-form" class="modal-body">
+      <div class="modal-header"><div><div class="eyebrow accent">ПЕРВАЯ НАСТРОЙКА</div><h2>Настройте MARLEN под себя</h2></div></div>
+      <p class="muted">Тему можно будет сменить в любой момент в левом меню. Файлы и секреты остаются на этом компьютере.</p>
+      <div class="setup-theme-grid" role="group" aria-label="Тема интерфейса">
+        <label class="setup-theme-choice"><input type="radio" name="setup-theme" value="light" checked><span><strong>Светлая</strong><small>Классический светлый интерфейс</small></span></label>
+        <label class="setup-theme-choice"><input type="radio" name="setup-theme" value="dark"><span><strong>Тёмная</strong><small>Меньше нагрузки на глаза</small></span></label>
+      </div>
+      <label>Рабочая папка для кейсов и отчётов<input id="setup-workspace" required placeholder="C:\Users\Пользователь\MARLEN"></label>
+      <details class="advanced-block">
+        <summary>Настроить REMnux сейчас (необязательно)</summary>
+        <div class="notice compact">Если REMnux уже установлен, введите локальный пароль SSH. Мастер сохранит его в Git-ignored config/remnux.local.json и сможет сразу запустить подготовку sandbox. Поле можно оставить пустым.</div>
+        <label>Пароль REMnux SSH<input id="setup-remnux-password" type="password" autocomplete="off" placeholder="Оставить текущую настройку"></label>
+      </details>
+      <div class="modal-actions"><button type="submit" class="button ghost" data-setup-prepare="0">Пропустить REMnux</button><button type="submit" class="button primary" data-setup-prepare="1">Сохранить и подготовить REMnux</button></div>
+    </form>
+  </dialog>
 
   <dialog id="auth-dialog" class="modal small-modal">
     <form id="auth-form" class="modal-body">
