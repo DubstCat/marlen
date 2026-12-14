@@ -253,7 +253,7 @@ class AIPythonTests(WorkspaceTestCase):
             ssh.assert_not_called()
 
         stored = self.workspace.case_path("CASE-TEST") / sample["stored_path"]
-        stored.chmod(stat.S_IWRITE)
+        stored.chmod(stat.S_IREAD | stat.S_IWRITE)
         with stored.open("ab") as handle:
             handle.write(b"synthetic tamper")
         with patch("malware_harness.ai_python.RemnuxSSH") as ssh:

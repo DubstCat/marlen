@@ -86,7 +86,7 @@ class WorkspaceTests(WorkspaceTestCase):
         sample, _ = self.intake_fixture()
         self.assertTrue(self.workspace.verify("CASE-TEST")["ok"])
         stored = case_dir / sample["stored_path"]
-        stored.chmod(stat.S_IWRITE)
+        stored.chmod(stat.S_IREAD | stat.S_IWRITE)
         with stored.open("ab") as handle:
             handle.write(b"tampered")
         result = self.workspace.verify("CASE-TEST")

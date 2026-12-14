@@ -67,6 +67,14 @@ class ArchiveDerivedTestCase(unittest.TestCase):
             sandbox_gid=None,
         )
 
+    def test_archive_member_identity_includes_all_hashes(self):
+        payload = self.work / "payload.bin"
+        payload.write_bytes(b"synthetic archive member; never executed")
+        result = archive_runner.identity_hashes(payload)
+        self.assertEqual(result["sha256"], hashlib.sha256(payload.read_bytes()).hexdigest())
+        self.assertEqual(result["sha1"], hashlib.sha1(payload.read_bytes()).hexdigest())
+        self.assertEqual(result["md5"], hashlib.md5(payload.read_bytes()).hexdigest())
+
     def test_pe_copy_is_generic_read_only_and_upx_failure_is_nonfatal(self):
         source = self.work / "odd;$(not-run).exe"
         source.write_bytes(synthetic_pe())

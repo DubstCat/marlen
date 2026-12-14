@@ -190,11 +190,13 @@ class SampleCardTests(WorkspaceTestCase):
         static_dir.mkdir(parents=True, exist_ok=True)
         write_json(static_dir / "archive-analysis.json", {
             "status": "completed",
-            "members": [{"path": "payload.exe", "size": 50, "sha256": "f" * 64, "file_type": "PE executable"}],
+            "members": [{"path": "payload.exe", "size": 50, "sha256": "f" * 64, "sha1": "1" * 40, "md5": "2" * 32, "file_type": "PE executable"}],
         })
         result = generate_sample_card(self.workspace, "CASE-ZIP-FALLBACK", sample["sha256"], verdict="unknown", generate_pdf=False)
         self.assertEqual(result["card"]["sample"]["original_name"], "payload.exe")
         self.assertEqual(result["card"]["sample"]["sha256"], "f" * 64)
+        self.assertEqual(result["card"]["sample"]["sha1"], "1" * 40)
+        self.assertEqual(result["card"]["sample"]["md5"], "2" * 32)
         self.assertEqual(result["card"]["static_analysis"]["file_type"], "PE executable")
 
     def test_ai_deep_analysis_populates_development_and_network(self):
@@ -290,6 +292,70 @@ class SampleCardTests(WorkspaceTestCase):
         self.assertIn("WScript.Shell", text)
         self.assertIn("Лицо, ответственное за анализ", text)
         self.assertIn("Основной объект", text)
+
+    def test_neutral_reports_append_the_same_detailed_narrative(self):
+        for verdict in ("legitimate", "unknown"):
+            with self.subTest(verdict=verdict):
+                case_id = "CASE-DETAILED-" + verdict.upper()
+                case_dir = self.create_case(case_id)
+                sample, _ = self.intake_fixture(case_id)
+                static_dir = case_dir / "artifacts" / "static" / sample["sha256"]
+                static_dir.mkdir(parents=True, exist_ok=True)
+                narrative = {
+                    "sample_type": "Текстовый синтетический fixture, не исполняемый файл.",
+                    "development_tools": "Компилятор неприменим; исследуются только текстовые данные.",
+                    "base": "Предметный базовый раздел с проверенным содержимым fixture.",
+                    "dependencies": "Сторонние зависимости в тексте не обнаружены.",
+                    "persistence": "Механизмы закрепления в тексте не обнаружены.",
+                    "privileges": "Операции повышения привилегий отсутствуют в области проверки.",
+                    "loaders": "Загрузчики не обнаружены в текстовом fixture.",
+                    "collection": "Сбор данных не выполняется текстовым fixture.",
+                    "processes": "Процессы не создаются; dynamic analysis не проводился.",
+                    "filesystem": "Файловых операций в содержимом не обнаружено.",
+                    "registry": "Операций с реестром в содержимом не обнаружено.",
+                    "other": "Дополнительных активных компонентов не обнаружено.",
+                    "network_signatures": "Подтверждённые сетевые сигнатуры отсутствуют.",
+                    "network_interaction": "Сетевое взаимодействие не выполнялось и не наблюдалось.",
+                    "anti_analysis": "Методы противодействия анализу не обнаружены.",
+                    "obfuscation": "Обфускация fixture не применялась.",
+                    "bypass": "Обход защитных средств не обнаружен.",
+                    "encryption": "Шифрование содержимого не применялось.",
+                    "_meta": {"engine": "unit-test", "verdict": verdict},
+                }
+                write_json(static_dir / "report-narrative.json", narrative)
+                result = generate_sample_card(self.workspace, case_id, sample["sha256"], verdict=verdict, confidence="high")
+                self.assertTrue(result["card"]["report_narrative_present"])
+                self.assertTrue(result["paths"]["pdf"].endswith("Отчёт.pdf"))
+                from docx import Document
+                document = Document(Path(result["output_dir"]) / "Отчёт.docx")
+                self.assertEqual(len(document.tables[0].rows), 5)
+                document_text = "\n".join(paragraph.text for paragraph in document.paragraphs)
+                document_text += "\n" + "\n".join(cell.text for table in document.tables[1:] for row in table.rows for cell in row.cells)
+                self.assertIn(narrative["base"], document_text)
+                self.assertIn(narrative["obfuscation"], document_text)
+                import fitz
+                pdf = fitz.open(Path(result["output_dir"]) / "Отчёт.pdf")
+                self.assertGreaterEqual(len(pdf), 2)
+                text = "\n".join(page.get_text() for page in pdf)
+                self.assertIn("Тип объекта и вердикт", text)
+                self.assertIn(narrative["base"], text)
+                self.assertNotIn("Тип ВПО:", text)
+                markdown = (Path(result["output_dir"]) / "Отчёт.md").read_text(encoding="utf-8")
+                self.assertIn(narrative["base"], markdown)
+                self.assertIn(narrative["encryption"], markdown)
+
+    def test_stale_narrative_verdict_is_not_applied(self):
+        case_dir = self.create_case("CASE-STALE-NARRATIVE")
+        sample, _ = self.intake_fixture("CASE-STALE-NARRATIVE")
+        static_dir = case_dir / "artifacts" / "static" / sample["sha256"]
+        static_dir.mkdir(parents=True, exist_ok=True)
+        write_json(static_dir / "report-narrative.json", {"base": "stale", "_meta": {"verdict": "malicious"}})
+        result = generate_sample_card(self.workspace, "CASE-STALE-NARRATIVE", sample["sha256"], verdict="legitimate")
+        self.assertFalse(result["card"]["report_narrative_present"])
+        self.assertNotIn("base", result["card"]["deep_analysis"])
+        import fitz
+        pdf = fitz.open(Path(result["output_dir"]) / "Отчёт.pdf")
+        self.assertEqual(len(pdf), 1)
 
     def test_dynamic_emulation_is_included_in_card(self):
         case_dir = self.create_case("CASE-DYNAMIC-CARD")

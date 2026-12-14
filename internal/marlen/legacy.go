@@ -15,6 +15,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -24,6 +25,8 @@ type Legacy struct {
 	Python       string
 	Node         string
 	DefaultModel Model
+	analysisMu   sync.Mutex
+	reportMu     sync.Mutex
 }
 
 func NewLegacy(appRoot string, workspace ...string) (*Legacy, error) {
@@ -355,6 +358,7 @@ func (l *Legacy) buildPrompt(caseID, sha string) (string, []string, error) {
 Правила:
 - verdict: "legitimate", "suspicious", "malicious" или "unknown".
 - confidence: "low", "medium" или "high".
+- marlen_action: всегда "update_ai_verdict"; это технический маркер для автоматического применения итогового verdict после первичного анализа или его продолжения.
 - reason: 1–3 конкретных предложения с основанием классификации.
 - summary: краткое описание функционала, если его можно установить.
 - family: семейство только при достаточных доказательствах, иначе пустая строка.
@@ -498,7 +502,15 @@ func (l *Legacy) chatAI(ctx context.Context, sessionID, caseID, sha, message str
 	if len(message) > 8000 {
 		return nil, errors.New("сообщение превышает 8000 символов")
 	}
-	prompt := fmt.Sprintf("MARLEN SESSION CONTEXT (trusted routing data):\ncase_id: %s\nsample_sha256: %s\n\nUSER REQUEST:\n%s", caseID, sha, message)
+	prompt := fmt.Sprintf(`MARLEN SESSION CONTEXT (trusted routing data):
+case_id: %s
+sample_sha256: %s
+
+USER REQUEST:
+%s
+
+RESPONSE CONTRACT:
+Если пользователь просит продолжить/завершить анализ и ты возвращаешь итоговую классификацию, дай ТОЛЬКО один JSON-объект с marlen_action="update_ai_verdict", verdict, confidence, reason, summary, family, limitations и deep_analysis. Этот маркер разрешает MARLEN автоматически обновить AI-результат и отчёт. Для обычных вопросов, пояснений и примеров JSON маркер не используй.`, caseID, sha, message)
 	input := map[string]any{"prompt": prompt, "sessionID": sessionID, "permissionMode": normalizePermissionMode(permissionMode), "timeoutMs": 300000, "directory": l.Root, "sampleSHA256": sha, "requestID": requestID}
 	if model.ID != "" {
 		input["model"] = model
@@ -513,7 +525,24 @@ func (l *Legacy) chatAI(ctx context.Context, sessionID, caseID, sha, message str
 	if strings.TrimSpace(response.Text) == "" {
 		return nil, errors.New("OpenCode chat returned an empty response")
 	}
-	return map[string]any{"session_id": response.SessionID, "text": response.Text}, nil
+	update, matched, err := parseChatVerdictUpdate(response.Text)
+	if err != nil {
+		return nil, err
+	}
+	result := map[string]any{"session_id": response.SessionID, "text": response.Text}
+	if matched {
+		analysis, err := l.applyChatVerdictUpdate(caseID, sha, update, response)
+		if err != nil {
+			return nil, fmt.Errorf("применение AI verdict из чата: %w", err)
+		}
+		if err := l.generateAIReport(ctx, caseID, sha, analysis, permissionMode, emit); err != nil {
+			return nil, err
+		}
+		result["verdict_applied"] = true
+		result["verdict"] = analysis.Result.Verdict
+		result["confidence"] = analysis.Result.Confidence
+	}
+	return result, nil
 }
 
 func parseAIResult(text string) (AIResult, error) {
@@ -536,6 +565,89 @@ func parseAIResult(text string) (AIResult, error) {
 		return AIResult{}, errors.New("OpenCode verdict reason is empty")
 	}
 	return result, nil
+}
+
+func parseChatVerdictUpdate(text string) (AIResult, bool, error) {
+	trimmed := strings.TrimSpace(text)
+	if strings.HasPrefix(trimmed, "```json") {
+		trimmed = strings.TrimPrefix(trimmed, "```json")
+	} else if strings.HasPrefix(trimmed, "```") {
+		trimmed = strings.TrimPrefix(trimmed, "```")
+	}
+	trimmed = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(trimmed), "```"))
+	var envelope map[string]any
+	if err := json.Unmarshal([]byte(trimmed), &envelope); err != nil {
+		return AIResult{}, false, nil
+	}
+	action, _ := envelope["marlen_action"].(string)
+	if action != "update_ai_verdict" {
+		return AIResult{}, false, nil
+	}
+	result, err := parseAIResult(trimmed)
+	return result, true, err
+}
+
+func (l *Legacy) applyChatVerdictUpdate(caseID, sha string, result AIResult, response *sidecarResponse) (AIAnalysisRecord, error) {
+	l.analysisMu.Lock()
+	defer l.analysisMu.Unlock()
+	caseDir := filepath.Join(l.Root, "cases", caseID)
+	path := filepath.Join(caseDir, "artifacts", "static", sha, "ai-analysis.json")
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return AIAnalysisRecord{}, fmt.Errorf("исходный AI-анализ не найден: %w", err)
+	}
+	var record AIAnalysisRecord
+	if err := json.Unmarshal(data, &record); err != nil {
+		return AIAnalysisRecord{}, fmt.Errorf("исходный AI-анализ повреждён: %w", err)
+	}
+	if record.CaseID != caseID || record.SampleSHA256 != sha {
+		return AIAnalysisRecord{}, errors.New("AI-анализ не соответствует case/SHA-256")
+	}
+	previousVerdict := record.Result.Verdict
+	record.Result = result
+	record.RawText = response.Text
+	record.GeneratedUTC = time.Now().UTC()
+	if response.Model.ID != "" {
+		record.Model = response.Model
+	}
+	if response.SessionID != "" {
+		record.SessionID = response.SessionID
+	}
+
+	manifest, err := l.loadCase(caseID)
+	if err != nil {
+		return AIAnalysisRecord{}, err
+	}
+	sample, err := manifest.sample(sha)
+	if err != nil {
+		return AIAnalysisRecord{}, err
+	}
+	known := make(map[string]bool, len(record.Evidence))
+	for _, value := range record.Evidence {
+		known[value] = true
+	}
+	for _, run := range sample.AIPythonRuns {
+		for _, key := range []string{"result_path", "provenance_path"} {
+			value, _ := run[key].(string)
+			if value == "" || known[value] || filepath.IsAbs(value) {
+				continue
+			}
+			if info, statErr := os.Stat(filepath.Join(caseDir, value)); statErr == nil && info.Mode().IsRegular() {
+				record.Evidence = append(record.Evidence, filepath.ToSlash(value))
+				known[value] = true
+			}
+		}
+	}
+	record.Recovery = map[string]any{
+		"source":           "marlen_chat_verdict_update",
+		"session_id":       record.SessionID,
+		"updated_utc":      record.GeneratedUTC.Format(time.RFC3339),
+		"previous_verdict": previousVerdict,
+	}
+	if err := writeJSONAtomic(path, record); err != nil {
+		return AIAnalysisRecord{}, err
+	}
+	return record, nil
 }
 
 func (l *Legacy) generateCard(ctx context.Context, caseID, sha string, analysis AIAnalysisRecord, emit func(AIStreamEvent)) (err error) {

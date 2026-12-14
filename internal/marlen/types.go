@@ -36,23 +36,24 @@ type CaseManifest struct {
 }
 
 type Sample struct {
-	SHA256            string         `json:"sha256"`
-	SHA1              string         `json:"sha1"`
-	MD5               string         `json:"md5"`
-	Size              int64          `json:"size"`
-	OriginalName      string         `json:"original_name"`
-	StoredPath        string         `json:"stored_path"`
-	AcquiredFrom      string         `json:"acquired_from,omitempty"`
-	AcquiredUTC       string         `json:"acquired_utc"`
-	SourceDescription string         `json:"source_description,omitempty"`
-	Notes             string         `json:"notes,omitempty"`
-	RegisteredBy      string         `json:"registered_by,omitempty"`
-	Analyses          map[string]any `json:"analyses"`
-	DynamicRuns       []DynamicRun   `json:"dynamic_runs,omitempty"`
-	Verdict           string         `json:"verdict,omitempty"`
-	VerdictConfidence string         `json:"verdict_confidence,omitempty"`
-	VerdictNotes      string         `json:"verdict_notes,omitempty"`
-	VerdictAnalyst    string         `json:"verdict_analyst,omitempty"`
+	SHA256            string           `json:"sha256"`
+	SHA1              string           `json:"sha1"`
+	MD5               string           `json:"md5"`
+	Size              int64            `json:"size"`
+	OriginalName      string           `json:"original_name"`
+	StoredPath        string           `json:"stored_path"`
+	AcquiredFrom      string           `json:"acquired_from,omitempty"`
+	AcquiredUTC       string           `json:"acquired_utc"`
+	SourceDescription string           `json:"source_description,omitempty"`
+	Notes             string           `json:"notes,omitempty"`
+	RegisteredBy      string           `json:"registered_by,omitempty"`
+	Analyses          map[string]any   `json:"analyses"`
+	DynamicRuns       []DynamicRun     `json:"dynamic_runs,omitempty"`
+	AIPythonRuns      []map[string]any `json:"ai_python_runs,omitempty"`
+	Verdict           string           `json:"verdict,omitempty"`
+	VerdictConfidence string           `json:"verdict_confidence,omitempty"`
+	VerdictNotes      string           `json:"verdict_notes,omitempty"`
+	VerdictAnalyst    string           `json:"verdict_analyst,omitempty"`
 }
 
 type DynamicRun struct {
@@ -134,17 +135,18 @@ type AIResult struct {
 }
 
 type AIAnalysisRecord struct {
-	SchemaVersion int       `json:"schema_version"`
-	GeneratedUTC  time.Time `json:"generated_utc"`
-	Engine        string    `json:"engine"`
-	Model         Model     `json:"model"`
-	CaseID        string    `json:"case_id"`
-	SampleSHA256  string    `json:"sample_sha256"`
-	Result        AIResult  `json:"result"`
-	RawText       string    `json:"raw_text"`
-	Evidence      []string  `json:"evidence"`
-	PromptSHA256  string    `json:"prompt_sha256"`
-	SessionID     string    `json:"session_id,omitempty"`
+	SchemaVersion int            `json:"schema_version"`
+	GeneratedUTC  time.Time      `json:"generated_utc"`
+	Engine        string         `json:"engine"`
+	Model         Model          `json:"model"`
+	CaseID        string         `json:"case_id"`
+	SampleSHA256  string         `json:"sample_sha256"`
+	Result        AIResult       `json:"result"`
+	RawText       string         `json:"raw_text"`
+	Evidence      []string       `json:"evidence"`
+	PromptSHA256  string         `json:"prompt_sha256"`
+	SessionID     string         `json:"session_id,omitempty"`
+	Recovery      map[string]any `json:"recovery,omitempty"`
 }
 
 type APIError struct {

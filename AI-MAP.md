@@ -33,7 +33,7 @@ Go Web UI  cmd/marlen/main.go → internal/marlen/
    ├─ jobs.go           очередь задач, NDJSON stream, персист в logs/go-ui-jobs.jsonl
    ├─ legacy.go         мост Go → Python: exec `python harness.py --root <workspace> …`
    │     └─ src/malware_harness/  ← вся логика анализа/кейсов/отчётов
-   │           └─ SSH/SFTP → REMnux VM
+   │           └─ SSH/SFTP + VirtualBox/libvirt lifecycle → REMnux VM
    │                 └─ src/malware_harness/assets/*_runner.py (исполняется В ГОСТЕ)
    ├─ sidecar (Node)    exec `node sidecar/index.mjs` → @opencode/client → OpenCode → LLM
    └─ plugin.go         генерирует .opencode/plugins/marlen/ (tool `marlen_python`)
@@ -79,7 +79,7 @@ Python Web UI (старая):              harness.py ui → src/malware_harness
 | `cards.py` | Сборка карточки образца: JSON/Markdown/PDF/DOCX, evidence-ссылки |
 | `report_templates.py` | Заполнение пользовательских шаблонов `Отчёт.docx/.pdf`, `Карточка ВПО пустая.docx` (берутся из app root) |
 | `reporting.py` | `status` и `summary` → `report/auto-summary.md` |
-| `remnux.py` | SSH/SFTP backend: `remnux-check`, `remnux-prepare`, `run_dynamic_analysis`, скачивание Evidence, cleanup |
+| `remnux.py` | SSH/SFTP backend, VirtualBox/libvirt lifecycle: `remnux-check`, `remnux-prepare`, `run_dynamic_analysis`, скачивание Evidence, cleanup |
 | `remnux_lock.py` | Межпроцессный lock (`config/remnux-run.lock`) для всех операций, меняющих VM |
 | `archive.py` | Анализ парольных ZIP через REMnux (без распаковки на хосте), регистрация derived-файлов |
 | `ai_python.py` | `ai-python`: приём исходника из stdin, запуск только в REMnux, provenance/result |
@@ -157,7 +157,7 @@ Python Web UI (старая):              harness.py ui → src/malware_harness
    - `Legacy.buildPrompt` собирает компактный Evidence-промпт
    - `sidecar/index.mjs analyze-stream` → OpenCode session → поток событий в job
    - ответ парсится в `AIResult` → `artifacts/static/<sha>/ai-analysis.json`
-   - для suspicious/malicious второй запрос в той же сессии → `report-narrative.json` с предметными разделами
+   - для любого AI verdict второй запрос в той же сессии → `report-narrative.json` с предметными разделами
    - `generateAIReport` → `python harness.py card …` → `report/<sha>/Отчёт.*` или `Карточка ВПО.*`
 4. **Dynamic** (`action=dynamic`) требует `confirmation="EXECUTE_IN_REMNUX"` + `acknowledge_isolated_vm`; затем `dynamic-remnux` → REMnux → повторный AI-разбор → карточка.
 5. **Чат** (`POST /api/chat`) — `Legacy.chatAI` через тот же sidecar, сессия привязана к `(case_id, sha)`; чат идёт параллельно pipeline (`SubmitConcurrent`), но повторный чат в ту же AI-сессию сериализуется (`TrySubmitChat`).

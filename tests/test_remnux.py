@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import subprocess
 from pathlib import PurePosixPath
 from unittest.mock import patch
 
@@ -68,6 +69,100 @@ class RemnuxUnitTests(WorkspaceTestCase):
         self.assertNotIn("unit-test-secret", result["command"])
         self.assertNotIn("unit-test-secret", fake.command)
         self.assertTrue(fake.channel.shutdown)
+
+    def libvirt_connection(self) -> RemnuxSSH:
+        write_json(
+            self.root / "config" / "remnux.local.json",
+            {
+                "vm_backend": "libvirt",
+                "vm_name": "remnux-qemu-test",
+                "virsh": "virsh",
+                "libvirt_uri": "qemu:///system",
+            },
+        )
+        return RemnuxSSH(self.workspace)
+
+    def test_libvirt_state_uses_explicit_uri_and_domain(self):
+        connection = self.libvirt_connection()
+        completed = subprocess.CompletedProcess(args=[], returncode=0, stdout="running\n", stderr="")
+        with (
+            patch.object(connection, "_virsh", return_value="/usr/bin/virsh"),
+            patch("malware_harness.remnux.subprocess.run", return_value=completed) as run,
+        ):
+            self.assertEqual(connection.vm_state(), "running")
+        self.assertEqual(
+            run.call_args.args[0],
+            ["/usr/bin/virsh", "--connect=qemu:///system", "domstate", "--domain", "remnux-qemu-test"],
+        )
+        self.assertIs(run.call_args.kwargs["stdin"], subprocess.DEVNULL)
+        self.assertFalse(run.call_args.kwargs["shell"])
+        self.assertEqual(run.call_args.kwargs["timeout"], 30)
+
+    def test_libvirt_state_normalization(self):
+        connection = self.libvirt_connection()
+        states = {
+            "idle": "running",
+            "paused": "paused",
+            "shut off": "poweroff",
+            "in saved state": "saved",
+            "crashed": "aborted",
+            "unexpected": "unexpected",
+        }
+        for raw, expected in states.items():
+            with self.subTest(raw=raw):
+                completed = subprocess.CompletedProcess(args=[], returncode=0, stdout=f"{raw}\n", stderr="")
+                with (
+                    patch.object(connection, "_virsh", return_value="/usr/bin/virsh"),
+                    patch("malware_harness.remnux.subprocess.run", return_value=completed),
+                ):
+                    self.assertEqual(connection.vm_state(), expected)
+
+    def test_libvirt_start_and_resume_commands(self):
+        for state, action in (("paused", "resume"), ("poweroff", "start"), ("saved", "start"), ("aborted", "start")):
+            with self.subTest(state=state):
+                connection = self.libvirt_connection()
+                completed = subprocess.CompletedProcess(args=[], returncode=0, stdout="", stderr="")
+                with (
+                    patch.object(connection, "_virsh", return_value="/usr/bin/virsh"),
+                    patch.object(connection, "vm_state", return_value=state),
+                    patch("malware_harness.remnux.subprocess.run", return_value=completed) as run,
+                ):
+                    self.assertEqual(connection._ensure_vm_started(), f"started_from_{state}")
+                self.assertEqual(
+                    run.call_args.args[0],
+                    ["/usr/bin/virsh", "--connect=qemu:///system", action, "--domain", "remnux-qemu-test"],
+                )
+                self.assertFalse(run.call_args.kwargs["shell"])
+                self.assertEqual(run.call_args.kwargs["timeout"], 60)
+
+    def test_libvirt_running_vm_is_not_started_again(self):
+        connection = self.libvirt_connection()
+        with (
+            patch.object(connection, "_virsh", return_value="/usr/bin/virsh"),
+            patch.object(connection, "vm_state", return_value="running"),
+            patch("malware_harness.remnux.subprocess.run") as run,
+        ):
+            self.assertEqual(connection._ensure_vm_started(), "already_running")
+        run.assert_not_called()
+
+    def test_libvirt_start_error_is_not_hidden(self):
+        connection = self.libvirt_connection()
+        completed = subprocess.CompletedProcess(args=[], returncode=1, stdout="", stderr="synthetic virsh error")
+        with (
+            patch.object(connection, "_virsh", return_value="/usr/bin/virsh"),
+            patch.object(connection, "vm_state", return_value="poweroff"),
+            patch("malware_harness.remnux.subprocess.run", return_value=completed),
+        ):
+            with self.assertRaisesRegex(HarnessError, "synthetic virsh error"):
+                connection._ensure_vm_started()
+
+    def test_unknown_vm_backend_does_not_fall_back_to_virtualbox(self):
+        write_json(self.root / "config" / "remnux.local.json", {"vm_backend": "unknown-test"})
+        connection = RemnuxSSH(self.workspace)
+        with patch.object(connection, "_vboxmanage") as vboxmanage:
+            with self.assertRaisesRegex(HarnessError, "unknown-test"):
+                connection._ensure_vm_started()
+        vboxmanage.assert_not_called()
 
     def test_dynamic_requires_explicit_confirmation(self):
         self.create_case()

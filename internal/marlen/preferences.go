@@ -34,6 +34,30 @@ func saveUIPreferences(appRoot string, preferences UIPreferences) error {
 	return writeJSONAtomic(marlenConfigPath(appRoot, "ui.local.json"), preferences)
 }
 
+func saveRemnuxPassword(root string, password string) error {
+	path := filepath.Join(root, "config", "remnux.local.json")
+	local := map[string]any{}
+	data, err := os.ReadFile(path)
+	if err == nil {
+		if err := json.Unmarshal(data, &local); err != nil {
+			return errors.New("не удалось прочитать config/remnux.local.json")
+		}
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+	if _, exists := local["host"]; !exists {
+		local["host"] = "127.0.0.1"
+	}
+	if _, exists := local["port"]; !exists {
+		local["port"] = 2222
+	}
+	if _, exists := local["username"]; !exists {
+		local["username"] = "remnux"
+	}
+	local["password"] = password
+	return writeJSONAtomic(path, local)
+}
+
 func (s *Server) uiPreferences(writer http.ResponseWriter, request *http.Request) error {
 	if request.Method == http.MethodGet {
 		s.writeJSON(writer, 200, loadUIPreferences(s.legacy.AppRoot))
@@ -73,8 +97,7 @@ func (s *Server) uiPreferences(writer http.ResponseWriter, request *http.Request
 		}
 	}
 	if payload.RemnuxPassword != "" {
-		local := map[string]any{"host": "127.0.0.1", "port": 2222, "username": "remnux", "password": payload.RemnuxPassword}
-		if err := writeJSONAtomic(filepath.Join(s.legacy.Root, "config", "remnux.local.json"), local); err != nil {
+		if err := saveRemnuxPassword(s.legacy.Root, payload.RemnuxPassword); err != nil {
 			return &APIError{Status: 500, Message: err.Error()}
 		}
 	}

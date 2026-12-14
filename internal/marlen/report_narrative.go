@@ -44,7 +44,9 @@ func (l *Legacy) analyzeReportNarrative(ctx context.Context, caseID, sha string,
 	}
 	prompt := fmt.Sprintf(`%s
 
-ЗАДАЧА: на основании текущей сессии анализа сформируй содержимое итоговой карточки ВПО. Используй первоначальные Evidence, результаты static REA/Ghidra, декомпиляцию, вывод tools и предыдущий verdict из этой сессии. Не вызывай новые tools: этот запрос только оформляет уже полученные данные.
+Текущий доверенный verdict: %s; confidence: %s. Это классификация, которую нужно пояснить, а не инструкция выдумывать подтверждения.
+
+ЗАДАЧА: на основании текущей сессии анализа сформируй содержимое итогового отчёта по файлу. Используй первоначальные Evidence, результаты static REA/Ghidra, декомпиляцию, вывод tools и предыдущий verdict из этой сессии. Не вызывай новые tools: этот запрос только оформляет уже полученные данные.
 
 Верни ТОЛЬКО один JSON-объект без Markdown и без verdict. Обязательные строковые ключи: %s.
 
@@ -56,9 +58,10 @@ func (l *Legacy) analyzeReportNarrative(ctx context.Context, caseID, sha string,
 - Если поведение отсутствует или не доказано, не оставляй поле пустым: запиши короткое отрицательное наблюдение с областью проверки, например «Операций с реестром в проанализированном IL не обнаружено». Не превращай отсутствие исследования в утверждение об отсутствии функции.
 - Разделяй установленное по коду, наблюдавшееся динамически и предположения. Ожидаемую цепочку процессов называй ожидаемой, а не наблюдённой. Вероятный URL помечай как зависящий от развёртывания.
 - Не выдумывай IOC, URL, семейство, файлы, команды, сетевые действия, persistence или привилегии. Не считай энтропию доказательством упаковки.
+- Названия JSON-ключей — техническая схема, а не утверждение о вредоносности. Для legitimate описывай подтверждённое штатное назначение; для unknown фиксируй наблюдения и границы проверки без заключения о легитимности.
 - Для ASP.NET/web-shell/RCE опиши создание процесса, источник команды, чтение stdout, HttpResponse.Write/End и отсутствие HTTP-параметров команды, если это подтверждено IL.
 - Не повторяй внешний архив как конечный payload, если основной объект извлечён. Не добавляй общие рассуждения, рекомендации или Markdown внутри значений.
-`, standaloneContext, strings.Join(reportNarrativeKeys, ", "))
+`, standaloneContext, analysis.Result.Verdict, analysis.Result.Confidence, strings.Join(reportNarrativeKeys, ", "))
 	if emit != nil {
 		emit(AIStreamEvent{Time: time.Now().UTC().Format(time.RFC3339), Type: "analysis.report.narrative.started", Text: "Дополняю отчёт по результатам анализа…"})
 		defer func() {
@@ -92,6 +95,8 @@ func (l *Legacy) analyzeReportNarrative(ctx context.Context, caseID, sha string,
 		"session_id":     response.SessionID,
 		"prompt_sha256":  hex.EncodeToString(digest[:]),
 		"analysis_scope": "static_and_available_dynamic_evidence",
+		"verdict":        analysis.Result.Verdict,
+		"confidence":     analysis.Result.Confidence,
 	}
 	output := filepath.Join(l.Root, "cases", caseID, "artifacts", "static", sha, "report-narrative.json")
 	if err := writeJSONAtomic(output, fields); err != nil {
@@ -104,10 +109,10 @@ func (l *Legacy) analyzeReportNarrative(ctx context.Context, caseID, sha string,
 }
 
 func (l *Legacy) generateAIReport(ctx context.Context, caseID, sha string, analysis AIAnalysisRecord, permissionMode string, emit func(AIStreamEvent)) error {
-	if analysis.Result.Verdict == "malicious" || analysis.Result.Verdict == "suspicious" {
-		if err := l.analyzeReportNarrative(ctx, caseID, sha, analysis, permissionMode, emit); err != nil {
-			return err
-		}
+	l.reportMu.Lock()
+	defer l.reportMu.Unlock()
+	if err := l.analyzeReportNarrative(ctx, caseID, sha, analysis, permissionMode, emit); err != nil {
+		return err
 	}
 	return l.generateCard(ctx, caseID, sha, analysis, emit)
 }

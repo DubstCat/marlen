@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto"
 import { resolve } from "node:path"
+import { fileURLToPath } from "node:url"
 import { OpenCode } from "@opencode/client"
 import { Service } from "@opencode/client/service"
 import { normalizePermissionMode, sessionPermissions } from "./permissions.mjs"
@@ -144,14 +145,16 @@ async function historyText(client, sessionID, inboxID) {
   return texts.join("\n")
 }
 
-async function analyzeStream(client, input) {
+export async function analyzeStream(client, input, options = {}) {
   if (!input.prompt || !input.directory || !input.sampleSHA256) throw new Error("prompt, directory and sampleSHA256 are required")
+  const reconnectClient = options.reconnectClient || makeClient
+  const retryDelayMs = Math.max(0, Number(options.retryDelayMs ?? 1000))
   const model = input.model ? {
     id: String(input.model.id || input.model.modelID),
     providerID: String(input.model.providerID),
     ...(input.model.variant ? { variant: String(input.model.variant) } : {}),
   } : null
-  const emit = (value) => process.stdout.write(JSON.stringify(value) + "\n")
+  const emit = options.emit || ((value) => process.stdout.write(JSON.stringify(value) + "\n"))
   const session = await prepareSession(client, input, model, emit)
   if (input.sessionID && model && !sameModel(session.model, model)) {
     await client.session.switchModel({ sessionID: session.id, model })
@@ -168,6 +171,9 @@ async function analyzeStream(client, input) {
   let rejected = false
   let permissionDecision = ""
   let connected = false
+  let activeClient = client
+  let terminalEventError = null
+  let recovering = false
   let connectedResolve
   let connectedReject
   const connectedReady = new Promise((resolveReady, rejectReady) => { connectedResolve = resolveReady; connectedReject = rejectReady })
@@ -237,14 +243,61 @@ async function analyzeStream(client, input) {
   }
 
   const consume = (async () => {
-    try {
-      for await (const event of client.event.subscribe({ types }, { signal: controller.signal })) {
-        if (handle(event)) return
+    while (true) {
+      try {
+        for await (const event of activeClient.event.subscribe({ types }, { signal: controller.signal })) {
+          try {
+            if (handle(event)) return
+          } catch (error) {
+            terminalEventError = error
+            throw error
+          }
+        }
+        if (!connected) connectedReject(new Error("OpenCode event stream ended before connection"))
+        if (finished || controller.signal.aborted) return
+        if (!inboxID) throw new Error("OpenCode event stream ended before prompt admission")
+      } catch (error) {
+        if (!connected) {
+          connectedReject(error)
+          throw error
+        }
+        if (error === terminalEventError || !inboxID) throw error
+        if (finished || controller.signal.aborted) return
       }
-      if (!connected) connectedReject(new Error("OpenCode event stream ended before connection"))
-    } catch (error) {
-      if (!connected) connectedReject(error)
-      throw error
+
+      // The prompt has already been admitted. Recover its existing session without
+      // submitting it again; OpenCode persists and resumes queued work on restart.
+      if (!recovering) {
+        emit({ kind: "event", type: "session.status", time: new Date().toISOString(), text: "Связь с OpenCode прервана; восстанавливаю существующую сессию…", tool: "", data: { recovery: "event-stream", sessionID: session.id } })
+      }
+      recovering = true
+      let recoveredSession
+      let pendingInbox
+      try {
+        activeClient = await reconnectClient()
+        recoveredSession = await activeClient.session.get({ sessionID: session.id })
+        pendingInbox = await activeClient.session.inbox.list({ sessionID: session.id })
+      } catch (error) {
+        if (controller.signal.aborted) throw controller.signal.reason || error
+        await new Promise((resolveDelay) => setTimeout(resolveDelay, retryDelayMs))
+        continue
+      }
+      emit({ kind: "event", type: "session.status", time: new Date().toISOString(), text: "Связь с OpenCode восстановлена", tool: "", data: { recovery: "event-stream", sessionID: session.id } })
+      recovering = false
+
+      const busy = Number(recoveredSession.time?.busy || 0)
+      const idle = Number(recoveredSession.time?.idle || 0)
+      const promptPending = pendingInbox.some((item) => item.id === inboxID)
+      if (!promptPending && recoveredSession.outcome && busy > 0 && idle >= busy) {
+        // The terminal event was lost with the old stream. History below provides
+        // the canonical full response instead of a partial sequence of deltas.
+        delivered = true
+        if (recoveredSession.outcome === "succeeded") {
+          finished = true
+          return
+        }
+        throw new Error(`OpenCode session ${recoveredSession.outcome} during stream recovery`)
+      }
     }
   })()
 
@@ -271,7 +324,14 @@ async function analyzeStream(client, input) {
     }
     if (!delivered) throw new Error("OpenCode prompt was not delivered")
     let finalText = [...textParts.values()].join("\n")
-    if (!finalText.trim() && !rejected) finalText = await historyText(client, session.id, inboxID)
+    if (!rejected) {
+      try {
+        const savedText = await historyText(activeClient, session.id, inboxID)
+        if (savedText.trim()) finalText = savedText
+      } catch (error) {
+        if (!finalText.trim()) throw error
+      }
+    }
     return { text: finalText, model: session.model || model, sessionID: session.id, inboxID, rejected }
   } catch (error) {
     if (controller.signal.aborted && !finished && controller.signal.reason) throw controller.signal.reason
@@ -320,18 +380,20 @@ async function main() {
   throw new Error(`Unknown command: ${command}`)
 }
 
-try {
-  const result = await main()
-  process.stdout.write(JSON.stringify({ ok: true, ...result }))
-} catch (error) {
-  const details = error?.cause?.message || error?.message || String(error)
-  process.stdout.write(JSON.stringify({
-    ok: false,
-    error: {
-      type: error?.name || "OpenCodeError",
-      message: redact(details),
-      status: error?.status || error?.statusCode || undefined,
-    },
-  }))
-  process.exitCode = 1
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  try {
+    const result = await main()
+    process.stdout.write(JSON.stringify({ ok: true, ...result }))
+  } catch (error) {
+    const details = error?.cause?.message || error?.message || String(error)
+    process.stdout.write(JSON.stringify({
+      ok: false,
+      error: {
+        type: error?.name || "OpenCodeError",
+        message: redact(details),
+        status: error?.status || error?.statusCode || undefined,
+      },
+    }))
+    process.exitCode = 1
+  }
 }

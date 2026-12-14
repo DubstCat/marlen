@@ -1,6 +1,29 @@
 # REMnux backend
 
-Harness управляет отдельной VirtualBox VM `remnux-noble-amd64-virtualbox` через VirtualBox CLI, SSH и SFTP. Windows-хост используется для orchestration и хранения Evidence, но не для запуска образца.
+Harness управляет отдельной REMnux VM через VirtualBox CLI либо QEMU/KVM через libvirt (`virsh`), SSH и SFTP. Хост используется для orchestration и хранения Evidence, но не для запуска образца. По умолчанию выбрана VirtualBox VM `remnux-noble-amd64-virtualbox`; libvirt включается явно через `vm_backend=libvirt`.
+
+## QEMU/KVM + libvirt (Linux)
+
+Для Linux-хоста с QEMU/KVM можно использовать существующий libvirt domain. Backend не создаёт VM или сеть автоматически: provisioning выполняется отдельно, а MARLEN только читает состояние и при `auto_start_vm=true` запускает/возобновляет указанный domain через `virsh` без shell и без host-side `sudo`.
+
+Пример Git-ignored `config/remnux.local.json`:
+
+```json
+{
+  "vm_backend": "libvirt",
+  "vm_name": "remnux-noble-amd64-qemu",
+  "virsh": "virsh",
+  "libvirt_uri": "qemu:///system",
+  "host": "192.168.153.50",
+  "port": 22,
+  "username": "remnux",
+  "password": "замените-на-локальный-пароль"
+}
+```
+
+Для этой схемы используется отдельная libvirt-сеть `marlen-isolated` без `<forward>` и без bridge в LAN. В проверенной QEMU VM Netplan задаёт статический `192.168.153.50/24` на `ens3` без gateway и DNS. SSH идёт напрямую с хоста на guest port 22; VirtualBox NAT forwarding не нужен. VNC доступен только на `127.0.0.1`. Не добавляйте shared folders, host filesystem passthrough, USB, clipboard или drag-and-drop. Гостевой `MALRE_OUTPUT` остаётся обязательным вторым рубежом даже при изолированной libvirt-сети.
+
+Официальный REMnux Proxmox QCOW2 можно использовать как диск QEMU после проверки SHA-256 с [страницы загрузки](https://docs.remnux.org/install-distro/get-virtual-appliance). Рекомендуемые параметры: 2 vCPU, 4 GiB RAM, SeaBIOS, VirtIO SCSI и VirtIO network. Переход с VirtualBox на новую VM считается сменой машины: старый snapshot и SSH host key не переносятся автоматически.
 
 ## Подключение и секреты
 
@@ -126,6 +149,8 @@ cases/<CASE>/artifacts/dynamic/<sha256>/<run-id>/
 
 Подготовленное состояние сохранено в VirtualBox snapshot `MALRE prepared 2026-12-03` (UUID `30497653-eea7-4ac7-830c-0921b37792dc`). В него входят sandbox user, persistent lockdown service, исправленный Speakeasy и отключённые clipboard/drag-and-drop.
 
-Backend удаляет remote run и процессы sandbox user, но **не восстанавливает snapshot автоматически**. После реального подозрительного/вредоносного запуска, особенно при возможном privilege escalation, вернитесь к этому snapshot через VirtualBox после проверки скачанных Evidence. Не восстанавливайте snapshot до завершения download, иначе несохранённые удалённые данные будут потеряны.
+Для QEMU/KVM отдельно создан offline snapshot `MALRE prepared QEMU 2026-12-14`: статический isolated IP, SSH, sandbox user и persistent lockdown, без запуска образцов. Восстановление выполняется через `virsh --connect=qemu:///system snapshot-revert --domain remnux-noble-amd64-qemu --snapshotname "MALRE prepared QEMU 2026-12-14"`.
+
+Backend удаляет remote run и процессы sandbox user, но **не восстанавливает snapshot автоматически**. После реального подозрительного/вредоносного запуска, особенно при возможном privilege escalation, вернитесь к соответствующему чистому snapshot после проверки скачанных Evidence. Не восстанавливайте snapshot до завершения download, иначе несохранённые удалённые данные будут потеряны.
 
 MCP REMnux и собственный SSH backend могут использовать одну VM одновременно. Не запускайте несколько dynamic runs параллельно: firewall и sandbox user общие, а изоляция отдельных экспериментов в этом режиме не гарантируется.

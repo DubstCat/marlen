@@ -1,7 +1,10 @@
 package marlen
 
 import (
+	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -21,6 +24,121 @@ func TestParseAIResultRejectsInvalid(t *testing.T) {
 		if _, err := parseAIResult(input); err == nil {
 			t.Fatalf("expected error for %q", input)
 		}
+	}
+}
+
+func TestParseChatVerdictUpdateRequiresExplicitMarkerAndWholeJSON(t *testing.T) {
+	valid := `{"marlen_action":"update_ai_verdict","verdict":"malicious","confidence":"high","reason":"code-backed evidence"}`
+	result, matched, err := parseChatVerdictUpdate("```json\n" + valid + "\n```")
+	if err != nil || !matched || result.Verdict != "malicious" {
+		t.Fatalf("valid update was rejected: matched=%v result=%+v err=%v", matched, result, err)
+	}
+	for _, input := range []string{
+		"обычный ответ",
+		`{"verdict":"malicious","confidence":"high","reason":"missing marker"}`,
+		"Пояснение:\n" + valid,
+		valid + "\nещё текст",
+		`[{"marlen_action":"update_ai_verdict"}]`,
+	} {
+		if _, matched, err := parseChatVerdictUpdate(input); matched || err != nil {
+			t.Fatalf("ordinary chat must not trigger report update: matched=%v err=%v input=%q", matched, err, input)
+		}
+	}
+	markedInvalid := `{"marlen_action":"update_ai_verdict","verdict":"safe","confidence":"high","reason":"x"}`
+	if _, matched, err := parseChatVerdictUpdate(markedInvalid); !matched || err == nil {
+		t.Fatalf("marked invalid verdict must be visible: matched=%v err=%v", matched, err)
+	}
+}
+
+func TestApplyChatVerdictUpdatePreservesAndExtendsProvenance(t *testing.T) {
+	root := t.TempDir()
+	caseID := "CASE-CHAT-UPDATE"
+	sha := strings.Repeat("a", 64)
+	caseDir := filepath.Join(root, "cases", caseID)
+	staticDir := filepath.Join(caseDir, "artifacts", "static", sha)
+	if err := os.MkdirAll(staticDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	baseline := AIAnalysisRecord{
+		SchemaVersion: 1,
+		Engine:        "test-engine",
+		CaseID:        caseID,
+		SampleSHA256:  sha,
+		Result:        AIResult{Verdict: "unknown", Confidence: "low", Reason: "initial"},
+		Evidence:      []string{"artifacts/static/triage.json"},
+		PromptSHA256:  "original-prompt-hash",
+		SessionID:     "ses_old",
+	}
+	if err := writeJSONAtomic(filepath.Join(staticDir, "ai-analysis.json"), baseline); err != nil {
+		t.Fatal(err)
+	}
+	runPaths := []string{"artifacts/ai-python/run/result.json", "artifacts/ai-python/run/provenance.json"}
+	for _, name := range runPaths {
+		path := filepath.Join(caseDir, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte("synthetic"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	manifest := CaseManifest{CaseID: caseID, Samples: []Sample{{
+		SHA256: sha,
+		AIPythonRuns: []map[string]any{{
+			"result_path":     runPaths[0],
+			"provenance_path": runPaths[1],
+		}},
+	}}}
+	if err := writeJSONAtomic(filepath.Join(caseDir, "case.json"), manifest); err != nil {
+		t.Fatal(err)
+	}
+	legacy := &Legacy{Root: root}
+	response := &sidecarResponse{
+		Text:      `{"marlen_action":"update_ai_verdict","verdict":"malicious","confidence":"high","reason":"updated"}`,
+		Model:     Model{ID: "new-model", ProviderID: "new-provider", Variant: "high"},
+		SessionID: "ses_recovered",
+	}
+	updated, err := legacy.applyChatVerdictUpdate(caseID, sha, AIResult{Verdict: "malicious", Confidence: "high", Reason: "updated"}, response)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if updated.Result.Verdict != "malicious" || updated.Model.ID != "new-model" || updated.SessionID != "ses_recovered" {
+		t.Fatalf("update was not applied: %+v", updated)
+	}
+	if updated.PromptSHA256 != baseline.PromptSHA256 || len(updated.Evidence) != 3 {
+		t.Fatalf("provenance was not preserved/extended: %+v", updated)
+	}
+	if updated.Recovery["previous_verdict"] != "unknown" {
+		t.Fatalf("previous verdict was not recorded: %+v", updated.Recovery)
+	}
+	data, err := os.ReadFile(filepath.Join(staticDir, "ai-analysis.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var saved AIAnalysisRecord
+	if err := json.Unmarshal(data, &saved); err != nil {
+		t.Fatal(err)
+	}
+	if saved.RawText != response.Text || len(saved.Evidence) != 3 {
+		t.Fatalf("saved record differs: %+v", saved)
+	}
+}
+
+func TestApplyChatVerdictUpdateRejectsIdentityMismatch(t *testing.T) {
+	root := t.TempDir()
+	caseID := "CASE-IDENTITY"
+	sha := strings.Repeat("b", 64)
+	directory := filepath.Join(root, "cases", caseID, "artifacts", "static", sha)
+	if err := os.MkdirAll(directory, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	record := AIAnalysisRecord{CaseID: "CASE-OTHER", SampleSHA256: sha}
+	if err := writeJSONAtomic(filepath.Join(directory, "ai-analysis.json"), record); err != nil {
+		t.Fatal(err)
+	}
+	legacy := &Legacy{Root: root}
+	if _, err := legacy.applyChatVerdictUpdate(caseID, sha, AIResult{}, &sidecarResponse{}); err == nil {
+		t.Fatal("expected identity mismatch")
 	}
 }
 
