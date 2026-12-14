@@ -20,13 +20,14 @@ import (
 )
 
 type Legacy struct {
-	AppRoot      string
-	Root         string
-	Python       string
-	Node         string
-	DefaultModel Model
-	analysisMu   sync.Mutex
-	reportMu     sync.Mutex
+	AppRoot       string
+	Root          string
+	Python        string
+	Node          string
+	DefaultModel  Model
+	analysisMu    sync.Mutex
+	reportMu      sync.Mutex
+	sidecarStream func(context.Context, any, func(AIStreamEvent)) (*sidecarResponse, error)
 }
 
 func NewLegacy(appRoot string, workspace ...string) (*Legacy, error) {
@@ -147,14 +148,15 @@ func (l *Legacy) intake(caseID, path, source, analyst string) (Sample, error) {
 }
 
 type sidecarResponse struct {
-	Ok        bool        `json:"ok"`
-	Models    []ModelInfo `json:"models"`
-	Default   *ModelInfo  `json:"default"`
-	Text      string      `json:"text"`
-	Model     Model       `json:"model"`
-	SessionID string      `json:"sessionID"`
-	Rejected  bool        `json:"rejected"`
-	Error     *JobError   `json:"error"`
+	Ok        bool           `json:"ok"`
+	Models    []ModelInfo    `json:"models"`
+	Default   *ModelInfo     `json:"default"`
+	Text      string         `json:"text"`
+	Model     Model          `json:"model"`
+	SessionID string         `json:"sessionID"`
+	Rejected  bool           `json:"rejected"`
+	Usage     map[string]any `json:"usage,omitempty"`
+	Error     *JobError      `json:"error"`
 }
 
 func (l *Legacy) runSidecar(ctx context.Context, command string, input any) (*sidecarResponse, error) {
@@ -190,6 +192,9 @@ func (l *Legacy) runSidecar(ctx context.Context, command string, input any) (*si
 }
 
 func (l *Legacy) runSidecarStream(ctx context.Context, input any, emit func(AIStreamEvent)) (*sidecarResponse, error) {
+	if l.sidecarStream != nil {
+		return l.sidecarStream(ctx, input, emit)
+	}
 	if object, ok := input.(map[string]any); ok {
 		mode, _ := object["permissionMode"].(string)
 		object["permissionMode"] = normalizePermissionMode(mode)
@@ -245,6 +250,7 @@ func (l *Legacy) runSidecarStream(ctx context.Context, input any, emit func(AISt
 			response.Model = modelValue(line["model"])
 			response.SessionID = stringValue(line["sessionID"])
 			response.Rejected, _ = line["rejected"].(bool)
+			response.Usage, _ = line["usage"].(map[string]any)
 			if object, valid := line["error"].(map[string]any); valid {
 				response.Error = &JobError{Type: stringValue(object["type"]), Message: stringValue(object["message"])}
 			}
@@ -459,6 +465,13 @@ func selectPromptStrings(data map[string]any) []string {
 	return selected
 }
 
+func (l *Legacy) saveAIAnalysisRecord(record AIAnalysisRecord) error {
+	l.analysisMu.Lock()
+	defer l.analysisMu.Unlock()
+	output := filepath.Join(l.Root, "cases", record.CaseID, "artifacts", "static", record.SampleSHA256, "ai-analysis.json")
+	return writeJSONAtomic(output, record)
+}
+
 func (l *Legacy) analyzeAI(ctx context.Context, caseID, sha string, model Model, permissionMode string, emit func(AIStreamEvent)) (record AIAnalysisRecord, err error) {
 	if model.ID == "" {
 		model = l.DefaultModel
@@ -485,8 +498,7 @@ func (l *Legacy) analyzeAI(ctx context.Context, caseID, sha string, model Model,
 	}
 	digest := sha256.Sum256([]byte(prompt))
 	record = AIAnalysisRecord{SchemaVersion: 1, GeneratedUTC: time.Now().UTC(), Engine: "OpenCode SDK @opencode/client 2.4.4", Model: model, CaseID: caseID, SampleSHA256: sha, Result: result, RawText: response.Text, Evidence: evidence, PromptSHA256: hex.EncodeToString(digest[:]), SessionID: response.SessionID}
-	output := filepath.Join(l.Root, "cases", caseID, "artifacts", "static", sha, "ai-analysis.json")
-	if err := writeJSONAtomic(output, record); err != nil {
+	if err := l.saveAIAnalysisRecord(record); err != nil {
 		return AIAnalysisRecord{}, err
 	}
 	if emit != nil {
@@ -671,7 +683,7 @@ func (l *Legacy) generateCard(ctx context.Context, caseID, sha string, analysis 
 	}
 	for index := range manifest.Samples {
 		if manifest.Samples[index].SHA256 == sha {
-			manifest.Samples[index].Analyses["ai_analysis"] = map[string]any{
+			entry := map[string]any{
 				"created_utc": analysis.GeneratedUTC.Format(time.RFC3339),
 				"path":        fmt.Sprintf("artifacts/static/%s/ai-analysis.json", sha),
 				"engine":      analysis.Engine,
@@ -680,6 +692,10 @@ func (l *Legacy) generateCard(ctx context.Context, caseID, sha string, analysis 
 				"confidence":  analysis.Result.Confidence,
 				"session_id":  analysis.SessionID,
 			}
+			if analysis.Swarm != nil {
+				entry["swarm"] = analysis.Swarm
+			}
+			manifest.Samples[index].Analyses["ai_analysis"] = entry
 		}
 	}
 	if err := l.saveCase(manifest); err != nil {
@@ -732,7 +748,7 @@ func (l *Legacy) analyzeRecursive(ctx context.Context, caseID, sha, archivePassw
 	return err
 }
 
-func (l *Legacy) staticPipeline(ctx context.Context, caseID, sha string, model Model, archivePassword string, permissionMode string, emit func(AIStreamEvent)) (map[string]any, error) {
+func (l *Legacy) staticPipeline(ctx context.Context, caseID, sha string, model Model, archivePassword string, permissionMode string, swarm bool, workerModel Model, emit func(AIStreamEvent)) (map[string]any, error) {
 	if _, err := l.analyzeVirusTotal(ctx, caseID, sha, emit); err != nil {
 		if emit != nil {
 			emit(AIStreamEvent{Time: time.Now().UTC().Format(time.RFC3339), Type: "analysis.virustotal.failed", Text: "Не удалось сохранить результат VirusTotal", Data: map[string]any{"error": err.Error()}})
@@ -795,7 +811,12 @@ func (l *Legacy) staticPipeline(ctx context.Context, caseID, sha string, model M
 			emit(AIStreamEvent{Time: time.Now().UTC().Format(time.RFC3339), Type: "analysis.archive.completed", Text: "Содержимое архива проверено"})
 		}
 	}
-	analysis, err := l.analyzeAI(ctx, caseID, sha, model, permissionMode, emit)
+	var analysis AIAnalysisRecord
+	if swarm {
+		analysis, err = l.analyzeSwarm(ctx, caseID, sha, model, workerModel, permissionMode, emit)
+	} else {
+		analysis, err = l.analyzeAI(ctx, caseID, sha, model, permissionMode, emit)
+	}
 	if err != nil {
 		return nil, err
 	}

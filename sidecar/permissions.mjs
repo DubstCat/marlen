@@ -19,6 +19,12 @@ const remnuxReadOnlyActions = [
   "remnux_check_behavior_prerequisites", "remnux_compare_files", "remnux_extract_iocs",
 ]
 
+export function workerPermissions() {
+  // Workers may inspect existing Evidence and static REA data, but cannot invoke
+  // MARLEN execution/unpack/dynamic actions or any other mutating capability.
+  return sessionPermissions("never").filter((rule) => !rule.action.startsWith("marlen_") && !rule.action.startsWith("remnux_"))
+}
+
 export function sessionPermissions(value = "always") {
   const mode = normalizePermissionMode(value)
   const remnuxEffect = mode === "always" ? "ask" : "allow"

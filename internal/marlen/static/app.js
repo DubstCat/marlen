@@ -2,6 +2,8 @@
 
 const TOKEN_KEY = `malre-token-${location.host}`;
 const MODEL_KEY = `marlen-selected-model-${location.host}`;
+const SWARM_KEY = `marlen-swarm-enabled-${location.host}`;
+const WORKER_MODEL_KEY = `marlen-worker-model-${location.host}`;
 const PERMISSION_MODE_KEY = `marlen-permission-mode-${location.host}`;
 const THEME_KEY = `marlen-theme-${location.host}`;
 let storedTheme = "light";
@@ -20,6 +22,12 @@ try {
 if (location.search) history.replaceState({}, "", `${location.pathname}${location.hash}`);
 let storedModel = null;
 try { storedModel = JSON.parse(localStorage.getItem(MODEL_KEY) || "null"); } catch (_) { /* invalid or unavailable storage */ }
+let storedSwarm = false;
+let storedWorkerModel = null;
+try {
+  storedSwarm = localStorage.getItem(SWARM_KEY) === "true";
+  storedWorkerModel = JSON.parse(localStorage.getItem(WORKER_MODEL_KEY) || "null");
+} catch (_) { /* optional storage */ }
 
 const state = {
   token: initialToken,
@@ -32,6 +40,9 @@ const state = {
   models: [],
   defaultModel: null,
   selectedModel: storedModel,
+  modelSelectionTarget: "coordinator",
+  swarmEnabled: storedSwarm,
+  workerModel: storedWorkerModel,
   permissionMode: storedPermissionMode,
   theme: storedTheme,
   uiPreferences: null,
@@ -165,7 +176,35 @@ function selectedModel() {
   return state.selectedModel || state.defaultModel || {id:"k3.1-pro-highspeed", providerID:"kimi-code-plan-cn", variant:"high"};
 }
 
+function selectedWorkerModel() {
+  return state.workerModel || null;
+}
+
+function swarmControls() {
+  const coordinator = selectedModel();
+  const worker = selectedWorkerModel();
+  const coordinatorInfo = state.models.find((model) => model.id === coordinator.id && model.providerID === coordinator.providerID);
+  const workerInfo = state.models.find((model) => model.id === worker?.id && model.providerID === worker?.providerID);
+  return `<section class="swarm-control-panel" aria-label="Модели и режим анализа">
+    <div class="swarm-control-intro"><div><strong>Agent swarm</strong><p>Coordinator планирует и проверяет. Workers решают узкие задачи параллельно.</p></div><label class="swarm-toggle-control"><input type="checkbox" role="switch" data-swarm-toggle ${state.swarmEnabled ? "checked" : ""} aria-label="Использовать agent swarm"><span class="swarm-switch-track" aria-hidden="true"><span></span></span><span class="swarm-toggle-label">${state.swarmEnabled ? "Включён" : "Выключен"}</span></label></div>
+    <div class="swarm-model-flow">
+      <button type="button" class="swarm-model-card" data-action="model" aria-haspopup="dialog" aria-label="Выбрать модель coordinator"><span class="swarm-role-icon coordinator">C</span><span class="swarm-model-copy"><span class="swarm-role-label">COORDINATOR</span><strong>${escapeHtml(coordinatorInfo?.name || coordinator.id)}</strong><small>${escapeHtml(coordinator.providerID)} · план и финальный контроль</small></span><span class="swarm-model-change">Изменить</span></button>
+      <span class="swarm-flow-arrow" aria-hidden="true">→</span>
+      <button type="button" class="swarm-model-card worker ${state.swarmEnabled ? "" : "disabled"}" data-action="worker-model" aria-haspopup="dialog" aria-label="Выбрать модель workers" ${state.swarmEnabled ? "" : "disabled"}><span class="swarm-role-icon worker">W</span><span class="swarm-model-copy"><span class="swarm-role-label">WORKERS</span><strong>${escapeHtml(workerInfo?.name || worker?.id || "Не выбрана")}</strong><small>${state.swarmEnabled ? `${escapeHtml(worker?.providerID || "—")} · узкие подзадачи` : "Не используются при выключенном Swarm"}</small></span><span class="swarm-model-change">${state.swarmEnabled ? "Изменить" : "—"}</span></button>
+    </div>
+    <div class="swarm-control-footer"><span>Reasoning coordinator</span><button type="button" class="swarm-variant-chip" data-action="variant" aria-haspopup="dialog" aria-label="Уровень рассуждений coordinator">${escapeHtml(coordinator.variant || "default")}</button><span class="muted">Применяется к следующему анализу</span></div>
+  </section>`;
+}
+
 function selectModel(model, variant = "") {
+  if (state.modelSelectionTarget === "worker") {
+    state.workerModel = {id:model.id, providerID:model.providerID};
+    try { localStorage.setItem(WORKER_MODEL_KEY, JSON.stringify(state.workerModel)); } catch (_) { /* optional */ }
+    $("#model-dialog").close();
+    state.casesSignature = "";
+    renderAnalysis();
+    return;
+  }
   state.selectedModel = {id:model.id, providerID:model.providerID, variant};
   try { localStorage.setItem(MODEL_KEY, JSON.stringify(state.selectedModel)); } catch (_) { /* optional */ }
   $("#model-dialog").close();
@@ -173,14 +212,30 @@ function selectModel(model, variant = "") {
   renderVariantPicker();
 }
 
+function openModelDialog(target) {
+  state.modelSelectionTarget = target === "worker" ? "worker" : "coordinator";
+  const worker = state.modelSelectionTarget === "worker";
+  $("#model-dialog .eyebrow").textContent = worker ? "WORKER MODEL" : "COORDINATOR MODEL";
+  $("#model-dialog h2").textContent = worker ? "Модель для workers" : "Модель coordinator";
+  $("#model-search").value = "";
+  renderModelPicker();
+  $("#model-dialog").showModal();
+  $("#model-search").focus();
+}
+
 function renderModelPicker() {
-  const button = $("#analysis-model");
-  if (!button) return;
-  const current = selectedModel();
+  const buttons = $$('[data-action="model"]');
+  const coordinator = selectedModel();
+  const coordinatorAvailable = state.models.find((model) => model.id === coordinator.id && model.providerID === coordinator.providerID);
+  for (const button of buttons) {
+    if (button.classList.contains("swarm-model-card")) continue;
+    button.innerHTML = `<span class="model-current-name">${escapeHtml(coordinatorAvailable?.name || coordinator.id)}</span><span class="model-chevron">⌄</span>`;
+    button.title = "Модель coordinator для следующего сообщения или нового AI-анализа";
+  }
+  const current = state.modelSelectionTarget === "worker" ? selectedWorkerModel() || {id:"", providerID:""} : coordinator;
   const available = state.models.find((model) => model.id === current.id && model.providerID === current.providerID);
-  button.innerHTML = `<span class="model-current-name">${escapeHtml(available?.name || current.id)}</span><span class="model-chevron">⌄</span>`;
-  button.title = "Модель для следующего сообщения или AI-анализа";
-  $("#model-status").textContent = state.models.length ? "Модель готова" : "Список моделей недоступен";
+  const modelStatus = $("#model-status");
+  if (modelStatus) modelStatus.textContent = state.models.length ? "Модель готова" : "Список моделей недоступен";
   const query = ($("#model-search")?.value || "").trim().toLowerCase();
   const filtered = state.models.filter((model) => `${model.name} ${model.id} ${model.providerID}`.toLowerCase().includes(query));
   const providers = [...new Set(filtered.map((model) => model.providerID))].sort();
@@ -188,9 +243,9 @@ function renderModelPicker() {
   $("#model-list").innerHTML = unavailable + (providers.length ? providers.map((provider) => `
     <section class="model-provider"><h3>${escapeHtml(provider)}</h3>${filtered.filter((model) => model.providerID === provider).map((model) => {
       const index = state.models.indexOf(model);
-      const variants = model.variants?.length ? model.variants : [""];
+      const variants = state.modelSelectionTarget === "worker" ? [] : model.variants?.length ? model.variants : [""];
       const activeModel = current.id === model.id && current.providerID === model.providerID;
-      return `<div class="model-row ${activeModel ? "selected" : ""}"><button class="model-choice" data-model-index="${index}" data-model-variant=""><span>${escapeHtml(model.name)}</span><small>${escapeHtml(model.id)}</small></button><div class="model-variants">${variants.map((variant) => `<button class="model-variant ${activeModel && current.variant === variant ? "active" : ""}" data-model-index="${index}" data-model-variant="${escapeHtml(variant)}">${escapeHtml(variant || "default")}</button>`).join("")}</div></div>`;
+      return `<div class="model-row ${activeModel ? "selected" : ""}"><button class="model-choice" data-model-index="${index}" data-model-variant=""><span>${escapeHtml(model.name)}</span><small>${escapeHtml(model.id)}</small></button><div class="model-variants" ${state.modelSelectionTarget === "worker" ? "hidden" : ""}>${variants.map((variant) => `<button class="model-variant ${activeModel && current.variant === variant ? "active" : ""}" data-model-index="${index}" data-model-variant="${escapeHtml(variant)}">${escapeHtml(variant || "default")}</button>`).join("")}</div></div>`;
     }).join("")}</section>`).join("") : '<div class="empty-state">Нет моделей по текущему фильтру</div>');
 }
 
@@ -204,14 +259,16 @@ function selectVariant(variant) {
 }
 
 function renderVariantPicker() {
-  const button = $("#analysis-variant");
-  if (!button) return;
+  const buttons = $$('[data-action="variant"]');
+  if (!buttons.length) return;
   const current = selectedModel();
   const available = state.models.find((model) => model.id === current.id && model.providerID === current.providerID);
   const variants = available?.variants?.length ? available.variants : [""];
-  button.innerHTML = `<span>${escapeHtml(current.variant || "default")}</span><span class="model-chevron">⌄</span>`;
-  button.disabled = !available;
-  button.title = available ? "Уровень рассуждений" : "Выбранная модель отсутствует в списке";
+  for (const button of buttons) {
+    button.innerHTML = `<span>${escapeHtml(current.variant || "default")}</span><span class="model-chevron">⌄</span>`;
+    button.disabled = !available;
+    button.title = available ? "Уровень рассуждений coordinator" : "Выбранная модель отсутствует в списке";
+  }
   $("#variant-list").innerHTML = available ? variants.map((variant) => `<button class="variant-choice ${current.variant === variant ? "active" : ""}" data-variant="${escapeHtml(variant)}"><strong>${escapeHtml(variant || "default")}</strong><small>${variant ? "Уровень reasoning выбранной модели" : "Без отдельного variant"}</small></button>`).join("") : '<div class="warning-block">Для выбранной модели нет доступных variants. Модель не была заменена.</div>';
 }
 
@@ -229,8 +286,16 @@ async function loadModels() {
       state.defaultModel = {id:"k3.1-pro-highspeed", providerID:"kimi-code-plan-cn", variant:"high"};
     }
     if (!state.selectedModel) state.selectedModel = state.defaultModel;
+    if (!state.workerModel) {
+      const freeWorker = state.models.find((model) => model.id === "flint-v1.1-free" && model.providerID === "opencode");
+      if (freeWorker) state.workerModel = {id:freeWorker.id, providerID:freeWorker.providerID};
+    }
     renderModelPicker();
     renderVariantPicker();
+    if (state.overview) {
+      state.casesSignature = "";
+      renderAnalysis();
+    }
   } catch (error) {
     if ($("#model-status")) $("#model-status").textContent = error.message;
     renderModelPicker();
@@ -798,6 +863,7 @@ function analysisTracker(sample, caseRecord, jobs) {
   const report = analyses.sample_card?.paths || sample.report_paths || {};
   const aiAnalysis = analyses.ai_analysis;
   const activeJob = jobs.some((job) => job.action !== "chat" && ["queued", "running"].includes(job.state));
+  const deleteBlocked = jobs.some((job) => ["queued", "running"].includes(job.state));
   const verdict = sample.verdict || aiAnalysis?.verdict || "";
   const caseActive = !["closed", "archived"].includes(caseRecord.status);
   return `<div class="analysis-focus chat-focus">
@@ -813,8 +879,10 @@ function analysisTracker(sample, caseRecord, jobs) {
         ${report.docx ? `<button class="button small ghost" data-artifact-case="${escapeHtml(caseRecord.case_id)}" data-artifact-path="${escapeHtml(report.docx)}" data-inline="0">DOCX</button>` : ""}
         <button class="button small ghost" data-dynamic="${escapeHtml(sample.sha256)}" ${activeJob ? "disabled" : ""}>Песочница</button>
         <button class="text-button" data-analysis="pipeline" data-sha="${escapeHtml(sample.sha256)}" ${activeJob ? "disabled" : ""}>${aiAnalysis ? "Повторить AI-анализ" : "Запустить AI-анализ"}</button>
+        <button class="text-button danger" data-delete-case="${escapeHtml(caseRecord.case_id)}" data-delete-title="${escapeHtml(sample.original_name)}" ${deleteBlocked ? "disabled" : ""}>Удалить анализ</button>
       </div>
     </div>
+    ${swarmControls()}
     ${aiChatMarkup(sample, jobs)}
   </div>`;
 }
@@ -822,6 +890,10 @@ function analysisTracker(sample, caseRecord, jobs) {
 function renderAnalysis() {
   if (!state.overview) return;
   const active = Boolean(state.activeAnalysis);
+  const preAnalysis = $("#pre-analysis-settings");
+  if (preAnalysis) preAnalysis.hidden = active;
+  const preAnalysisSwarm = $("#pre-analysis-swarm");
+  if (preAnalysisSwarm) preAnalysisSwarm.innerHTML = swarmControls();
   const zone = $("#analysis-create-zone");
   const listHeader = $("#analysis-list-header");
   if (zone) zone.hidden = active;
@@ -859,10 +931,11 @@ function renderAnalysis() {
     const title = record.title && record.title !== record.case_id ? record.title : record.case_id;
     const caseActive = !["closed", "archived"].includes(record.status);
     const activeJob = state.jobs.some((job) => job.case_id === record.case_id && job.action !== "chat" && ["queued", "running"].includes(job.state));
+    const deleteBlocked = state.jobs.some((job) => job.case_id === record.case_id && ["queued", "running"].includes(job.state));
     return `<article class="case-card" tabindex="0" role="button" data-open-case="${escapeHtml(record.case_id)}" aria-label="Открыть ${escapeHtml(record.case_id)}">
       <h3>${escapeHtml(title)}</h3>
       <p class="case-id mono">${escapeHtml(record.case_id)}</p>
-      <div class="case-card-footer"><label class="analysis-status-toggle ${caseActive ? "active" : ""}" title="${activeJob ? "Дождитесь завершения анализа" : "Переключить активность анализа"}"><input type="checkbox" data-case-active-toggle data-case-id="${escapeHtml(record.case_id)}" ${caseActive ? "checked" : ""} ${activeJob ? "disabled" : ""} aria-label="Анализ ${escapeHtml(title)} активен"><span class="analysis-status-track"><span></span></span><span>${caseActive ? "Активный" : "Неактивный"}</span></label><span>${record.sample_count || 0} файл(ов) · ${formatDate(record.updated_utc)}</span><span>→</span></div>
+      <div class="case-card-footer"><label class="analysis-status-toggle ${caseActive ? "active" : ""}" title="${activeJob ? "Дождитесь завершения анализа" : "Переключить активность анализа"}"><input type="checkbox" data-case-active-toggle data-case-id="${escapeHtml(record.case_id)}" ${caseActive ? "checked" : ""} ${activeJob ? "disabled" : ""} aria-label="Анализ ${escapeHtml(title)} активен"><span class="analysis-status-track"><span></span></span><span>${caseActive ? "Активный" : "Неактивный"}</span></label><span>${record.sample_count || 0} файл(ов) · ${formatDate(record.updated_utc)}</span><span>→</span><button class="text-button danger" data-delete-case="${escapeHtml(record.case_id)}" data-delete-title="${escapeHtml(title)}" ${deleteBlocked ? "disabled" : ""} title="${deleteBlocked ? "Дождитесь завершения всех задач" : "Удалить анализ"}">Удалить</button></div>
     </article>`;
   }).join("");
 }
@@ -1127,7 +1200,7 @@ async function refreshAll({quiet = true} = {}) {
 
 async function submitAnalysis(action, sha, extra = {}, options = {}) {
   const analyst = state.currentCase?.case?.analyst || "web-ui";
-  const job = await api("/api/analysis", {method:"POST", json:{action, case_id:state.caseId, sample:sha, analyst, model:selectedModel(), ...extra, permission_mode:state.permissionMode}});
+  const job = await api("/api/analysis", {method:"POST", json:{action, case_id:state.caseId, sample:sha, analyst, model:selectedModel(), swarm:state.swarmEnabled, worker_model:selectedWorkerModel(), ...extra, permission_mode:state.permissionMode}});
   toast(`${jobLabel(action)} добавлено в очередь`, "success", job.id);
   state.route = "analysis";
   navigate("analysis");
@@ -1155,6 +1228,15 @@ async function sendChat(sha) {
     const currentButton = $("[data-chat-send]");
     if (currentButton) currentButton.disabled = !state.chatDraft.trim();
   }
+}
+
+function showDeleteCase(caseID, title = "") {
+  if (!caseID) return;
+  $("#delete-case-id").value = caseID;
+  $("#delete-case-title").textContent = title && title !== caseID ? `${title} · ${caseID}` : caseID;
+  $("#delete-case-confirmation").value = "";
+  $("#delete-case-dialog").showModal();
+  $("#delete-case-confirmation").focus();
 }
 
 function showDynamic(sha, caseID = "") {
@@ -1431,6 +1513,11 @@ async function approveAllPermissions() {
 
 async function handleClick(event) {
   if (event.target.closest(".analysis-status-toggle")) return;
+  const deleteCase = event.target.closest("[data-delete-case]");
+  if (deleteCase) {
+    showDeleteCase(deleteCase.dataset.deleteCase, deleteCase.dataset.deleteTitle || "");
+    return;
+  }
   const route = event.target.closest("[data-route]");
   if (route) {
     if (route.hasAttribute("data-analysis-home")) { showAnalysisList(); return; }
@@ -1444,9 +1531,11 @@ async function handleClick(event) {
   const action = event.target.closest("[data-action]");
   if (action?.dataset.action === "refresh") { await refreshAll({quiet:false}); return; }
   if (action?.dataset.action === "model") {
-    renderModelPicker();
-    $("#model-dialog").showModal();
-    $("#model-search").focus();
+    openModelDialog("coordinator");
+    return;
+  }
+  if (action?.dataset.action === "worker-model") {
+    openModelDialog("worker");
     return;
   }
   if (action?.dataset.action === "variant") {
@@ -1557,6 +1646,13 @@ async function handleClick(event) {
 }
 
 async function handleChange(event) {
+  if (event.target.matches("[data-swarm-toggle]")) {
+    state.swarmEnabled = event.target.checked;
+    try { localStorage.setItem(SWARM_KEY, String(state.swarmEnabled)); } catch (_) { /* optional storage */ }
+    state.casesSignature = "";
+    renderAnalysis();
+    return;
+  }
   if (event.target.matches("[data-case-active-toggle]")) {
     const checked = event.target.checked;
     const caseID = event.target.dataset.caseId || state.caseId;
@@ -1690,6 +1786,26 @@ function bindForms() {
       await refreshAll();
     } catch (error) {
       toast("Не удалось сменить workspace", "error", error.message);
+    } finally { submit.disabled = false; }
+  });
+  $("#delete-case-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const caseID = $("#delete-case-id").value;
+    const confirmation = $("#delete-case-confirmation").value.trim();
+    if (!caseID || confirmation !== caseID) {
+      toast("Введите точный ID анализа для подтверждения", "error");
+      return;
+    }
+    const submit = event.target.querySelector("[type=submit]");
+    submit.disabled = true;
+    try {
+      const result = await api(`/api/cases/${encodeURIComponent(caseID)}`, {method:"DELETE", json:{confirmation}});
+      $("#delete-case-dialog").close();
+      showAnalysisList();
+      toast("Анализ перемещён в корзину", "success", result.trash_path);
+      await refreshAll({quiet:true});
+    } catch (error) {
+      toast("Не удалось удалить анализ", "error", error.message);
     } finally { submit.disabled = false; }
   });
   $("#dynamic-form").addEventListener("submit", async (event) => {

@@ -1,9 +1,9 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { normalizePermissionMode, sessionPermissions } from "./permissions.mjs"
+import { normalizePermissionMode, sessionPermissions, workerPermissions } from "./permissions.mjs"
 
 function effect(rules, action) {
-  return rules.find((rule) => rule.action === action && rule.resource === "*")?.effect
+  return rules.find((rule) => rule.action === action && rule.resource === "*")?.effect ?? rules.find((rule) => rule.action === "*" && rule.resource === "*")?.effect
 }
 
 test("permission mode normalization is fail-closed to current behavior", () => {
@@ -34,6 +34,15 @@ test("Ask if needed allows REMnux but asks for host MCP operations", () => {
   assert.equal(effect(rules, "marlen_dynamic_analysis"), "allow")
   assert.equal(effect(rules, "read"), "allow")
   assert.equal(effect(rules, "*"), "deny")
+})
+
+test("Swarm workers deny execution, unpacking, dynamic and REMnux actions", () => {
+  const rules = workerPermissions()
+  assert.equal(effect(rules, "read"), "allow")
+  assert.equal(effect(rules, "rea_get_*"), "allow")
+  for (const action of ["marlen_python", "marlen_python_approve", "marlen_unpack", "marlen_dynamic_analysis", "remnux_analyze_file", "write", "network"]) {
+    assert.equal(effect(rules, action), "deny", action)
+  }
 })
 
 test("Never ask allows isolated REMnux operations but blocks host MCP prompts", () => {

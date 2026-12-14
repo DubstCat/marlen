@@ -134,6 +134,20 @@ type AIResult struct {
 	DeepAnalysis map[string]any `json:"deep_analysis,omitempty"`
 }
 
+type SwarmTask struct {
+	ID           string `json:"id"`
+	Title        string `json:"title"`
+	Instructions string `json:"instructions"`
+}
+
+type SwarmMetadata struct {
+	WorkerModel         Model          `json:"worker_model"`
+	Tasks               []SwarmTask    `json:"tasks"`
+	CoordinatorSessions []string       `json:"coordinator_sessions"`
+	WorkerSessions      []string       `json:"worker_sessions"`
+	TokenUsage          map[string]any `json:"token_usage,omitempty"`
+}
+
 type AIAnalysisRecord struct {
 	SchemaVersion int            `json:"schema_version"`
 	GeneratedUTC  time.Time      `json:"generated_utc"`
@@ -147,6 +161,7 @@ type AIAnalysisRecord struct {
 	PromptSHA256  string         `json:"prompt_sha256"`
 	SessionID     string         `json:"session_id,omitempty"`
 	Recovery      map[string]any `json:"recovery,omitempty"`
+	Swarm         *SwarmMetadata `json:"swarm,omitempty"`
 }
 
 type APIError struct {

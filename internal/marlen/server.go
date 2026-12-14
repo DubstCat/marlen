@@ -120,7 +120,7 @@ func (s *Server) handleAPI(writer http.ResponseWriter, request *http.Request) {
 		s.writeError(writer, &APIError{Status: 401, Message: "Требуется X-Malre-Token"})
 		return
 	}
-	if request.Method == "POST" && !s.validOrigin(request) {
+	if request.Method != "GET" && request.Method != "HEAD" && !s.validOrigin(request) {
 		s.writeError(writer, &APIError{Status: 403, Message: "Invalid Origin header"})
 		return
 	}
@@ -134,6 +134,11 @@ func (s *Server) handleAPI(writer http.ResponseWriter, request *http.Request) {
 		err = s.jobStream(writer, request)
 	} else if request.URL.Path == "/api/workspace" && request.Method == "POST" {
 		err = s.setWorkspace(writer, request)
+	} else if request.Method == "DELETE" && strings.HasPrefix(request.URL.Path, "/api/cases/") {
+		// Block new analysis/chat submissions between the active-job check and rename.
+		s.workspaceMu.Lock()
+		err = s.routeAPI(writer, request)
+		s.workspaceMu.Unlock()
 	} else {
 		s.workspaceMu.RLock()
 		err = s.routeAPI(writer, request)
@@ -189,6 +194,9 @@ func (s *Server) routeAPI(writer http.ResponseWriter, request *http.Request) err
 		return s.reportPreview(writer, request)
 	case path == "/api/artifact" && request.Method == "GET":
 		return s.artifact(writer, request)
+	case strings.HasPrefix(path, "/api/cases/") && request.Method == "DELETE":
+		caseID := strings.TrimPrefix(path, "/api/cases/")
+		return s.deleteCase(writer, request, caseID)
 	case strings.HasPrefix(path, "/api/cases/") && request.Method == "GET":
 		caseID := strings.TrimPrefix(path, "/api/cases/")
 		detail, err := s.legacy.caseDetail(caseID, s.jobs)
@@ -346,6 +354,8 @@ func (s *Server) analysis(writer http.ResponseWriter, request *http.Request) err
 		Model                 Model  `json:"model"`
 		ArchivePassword       string `json:"archive_password"`
 		PermissionMode        string `json:"permission_mode"`
+		Swarm                 bool   `json:"swarm"`
+		WorkerModel           Model  `json:"worker_model"`
 	}
 	if err := decodeJSON(request, &payload); err != nil {
 		return err
@@ -381,7 +391,7 @@ func (s *Server) analysis(writer http.ResponseWriter, request *http.Request) err
 	switch payload.Action {
 	case "pipeline", "triage", "iocs":
 		callback = func(job *Job) (any, error) {
-			return s.legacy.staticPipeline(context.Background(), payload.CaseID, sha, model, payload.ArchivePassword, payload.PermissionMode, func(event AIStreamEvent) { s.jobs.AddEvent(job.ID, event) })
+			return s.legacy.staticPipeline(context.Background(), payload.CaseID, sha, model, payload.ArchivePassword, payload.PermissionMode, payload.Swarm, payload.WorkerModel, func(event AIStreamEvent) { s.jobs.AddEvent(job.ID, event) })
 		}
 	case "card":
 		callback = func(job *Job) (any, error) {
@@ -548,6 +558,32 @@ func (s *Server) caseStatus(writer http.ResponseWriter, request *http.Request, c
 		return &APIError{Status: 500, Message: err.Error()}
 	}
 	s.writeJSON(writer, 200, map[string]any{"case": manifest})
+	return nil
+}
+
+func (s *Server) deleteCase(writer http.ResponseWriter, request *http.Request, caseID string) error {
+	var payload struct {
+		Confirmation string `json:"confirmation"`
+	}
+	if err := decodeJSON(request, &payload); err != nil {
+		return err
+	}
+	if s.jobs.ActiveCount(caseID) > 0 {
+		return &APIError{Status: 409, Message: "Дождитесь завершения всех задач анализа, включая чат"}
+	}
+	trashPath, err := s.legacy.deleteCase(caseID, payload.Confirmation)
+	if err != nil {
+		status := 400
+		if os.IsNotExist(err) {
+			status = 404
+		}
+		return &APIError{Status: status, Message: err.Error()}
+	}
+	s.writeJSON(writer, 200, map[string]any{
+		"deleted":    true,
+		"case_id":    caseID,
+		"trash_path": filepath.ToSlash(filepath.Join("quarantine", "deleted-cases", filepath.Base(trashPath))),
+	})
 	return nil
 }
 

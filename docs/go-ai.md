@@ -64,6 +64,14 @@ Portable сборка: `python tools/build_portable.py --target windows-amd64` �
 
 Free usage limit/429 — ошибка генерации. Она не означает, что файл безопасен или вредоносен. Выберите другую доступную модель или исправьте лимит/учётные данные OpenCode.
 
+## Swarm: coordinator и workers
+
+Для нового static pipeline UI предлагает opt-in **Swarm: экономия токенов** и отдельный worker model. Панель над загрузкой позволяет выбрать coordinator, reasoning variant, Swarm и worker ещё до создания кейса; те же настройки используются внутри чата. Обе роли используют один model dialog, а карточки и switch одинаково отображаются до и во время анализа. Если бесплатная `opencode/flint-v1.1-free` доступна, она предлагается по умолчанию; отсутствие модели не заменяется автоматически. Coordinator остаётся явно выбранной основной моделью.
+
+Coordinator сначала возвращает 1–4 узкие задачи JSON. Задачи выполняются параллельно в отдельных OpenCode sessions с worker model, затем coordinator в исходной сессии проверяет их краткие выводы и формирует обычный AI verdict. Workers используют отдельного `marlen-worker` агента и permissions: read-only Evidence/static REA разрешены, а `marlen_python`, unpack, dynamic, REMnux, host mutations и network запрещены. Повторный static pipeline не запускается. Невалидный план, недоступная модель и ошибка worker завершают анализ как ошибку, без fallback или частичного verdict.
+
+`ai-analysis.json` и manifest содержат `swarm`: worker model, задачи, coordinator/worker session IDs и token usage по planning, каждому worker и review. Это позволяет сравнивать расход по ролям без выдуманной оценки экономии.
+
 ## AI Evidence
 
 `ai-analysis.json` содержит:

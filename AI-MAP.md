@@ -102,6 +102,7 @@ Python Web UI (старая):              harness.py ui → src/malware_harness
 | `internal/marlen/server.go` | `Server`, `routes()`, `routeAPI()` (все `/api/*`), token/Host/Origin, CSP, artifact/report-preview |
 | `internal/marlen/legacy.go` | Тип `Legacy` — **не устаревший**, это мост к Python: `runPython`, `runSidecar(Stream)`, `buildPrompt`, `analyzeAI`, `chatAI`, `generateCard`, `staticPipeline`, `analyzeArchive` |
 | `internal/marlen/report_narrative.go` | Второй запрос в той же AI-сессии для полноценных разделов карточки ВПО; сохраняет `report-narrative.json` |
+| `internal/marlen/swarm.go` | Opt-in coordinator → параллельные restricted workers → review; model/task/session/token provenance |
 | `internal/marlen/dynamic.go` | NDJSON-мост dynamic REMnux, whitelist progress events и компактный summary run/Evidence для чата |
 | `internal/marlen/workspace.go` | Чтение `case.json`, список кейсов, overview, library, caseDetail |
 | `internal/marlen/jobs.go` | `JobManager`: очередь, подписчики, события, restore из `logs/go-ui-jobs.jsonl`, блокировка чата |
@@ -238,7 +239,7 @@ cases/<CASE-ID>/
 | `GET /api/workspace`, `POST /api/workspace` | Текущий / сменить workspace (при активных jobs — отказ) |
 | `GET /api/overview`, `/api/samples`, `/api/cases` | Dashboard, библиотека образцов, список кейсов |
 | `POST /api/cases` | Создать кейс (в т.ч. auto с пустым названием) |
-| `GET /api/cases/{id}`, `POST …/samples`, `POST …/status` | Детали, загрузка образца, смена статуса |
+| `GET /api/cases/{id}`, `POST …/samples`, `POST …/status`, `DELETE …` | Детали, загрузка образца, смена статуса, перемещение в корзину с подтверждением ID |
 | `POST /api/auto-intake` | Создать кейс + intake одним действием |
 | `POST /api/analysis` | `action ∈ {pipeline, triage, iocs, card, dynamic, verify, summary}` → job |
 | `POST /api/chat`, `POST /api/permission` | AI-беседа, ответ на permission-запрос OpenCode |

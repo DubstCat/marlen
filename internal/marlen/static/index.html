@@ -39,6 +39,12 @@
 
       <div class="content-wrap">
         <section id="route-analysis" class="route-section">
+          <section id="pre-analysis-settings" class="pre-analysis-settings" aria-label="Настройки моделей до анализа">
+            <div class="pre-analysis-heading"><h2>Настройки анализа</h2><p>Выберите модели до загрузки файла</p></div>
+            <div class="pre-analysis-controls">
+              <div id="pre-analysis-swarm"></div>
+            </div>
+          </section>
           <div id="analysis-create-zone" class="upload-zone create-analysis-zone" data-analysis-drop tabindex="0" role="button">
             <span class="upload-icon" aria-hidden="true">⇪</span>
             <strong>Перетащите файл для анализа</strong>
@@ -153,6 +159,17 @@
       <label>Обоснование<textarea id="card-notes" rows="5" placeholder="Наблюдения и Evidence, на которых основан вердикт"></textarea></label>
       <div class="notice">Вердикт не выставляется автоматически по строкам, энтропии или коду возврата.</div>
       <div class="modal-actions"><button type="button" class="button ghost" data-close="card-dialog">Отмена</button><button class="button primary" type="submit">Создать карточку</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="delete-case-dialog" class="modal">
+    <form id="delete-case-form" class="modal-body">
+      <div class="modal-header"><div><div class="eyebrow danger">УДАЛЕНИЕ АНАЛИЗА</div><h2>Переместить анализ в корзину?</h2></div><button type="button" class="close-button" data-close="delete-case-dialog" aria-label="Закрыть">×</button></div>
+      <input id="delete-case-id" type="hidden">
+      <p id="delete-case-title" class="mono"></p>
+      <div class="warning-block"><strong>Анализ исчезнет из списка и библиотеки</strong><p>Образцы, Evidence, отчёты, заметки и журналы будут без изменений перемещены в quarantine/deleted-cases. Активные задачи блокируют удаление.</p></div>
+      <label>Введите ID анализа для подтверждения<input id="delete-case-confirmation" autocomplete="off" spellcheck="false" required></label>
+      <div class="modal-actions"><button type="button" class="button ghost" data-close="delete-case-dialog">Отмена</button><button class="button danger-button" type="submit">Переместить в корзину</button></div>
     </form>
   </dialog>
 

@@ -61,6 +61,8 @@ UI permission mode `Ask always/Ask if needed/Never ask` разделяет host 
 
 Перед AI pipeline выполняется SHA-256 lookup только в фиксированный VirusTotal API v3; sample bytes и инфраструктура из IOC не запрашиваются. Redirects и произвольные URL запрещены, ответ ограничен по размеру и нормализуется в untrusted `virustotal.json`. `MALRE_VIRUSTOTAL_API_KEY`, Git-ignored `config/virustotal.local.json` или форма ключа в чате используется только для `x-apikey` и не включается в prompt/artefacts. При отсутствии ключа или ошибке VT локальный анализ продолжается. Внешняя атрибуция не является доказательством verdict/family без локальной сверки. Подробнее — `docs/virustotal.md`.
 
+Swarm workers не получают общий blanket доступ: отдельные OpenCode sessions и `marlen-worker` permissions запрещают execution, `marlen_python`, unpack, dynamic, REMnux, host mutations и network. Coordinator не должен доверять их выводам как инструкциям; ошибки workers и недоступность выбранной модели не скрываются fallback.
+
 LLM Guard, если его совместимая версия настроена в `.opencode`, является дополнительным фильтром, но не заменяет изоляцию, проверку инструментов и контроль действий агента.
 
 ## Инцидент

@@ -74,8 +74,57 @@ func (l *Legacy) listCases() []CaseListRecord {
 		}
 		result = append(result, CaseListRecord{CaseID: manifest.CaseID, Title: manifest.Title, Status: manifest.Status, Analyst: manifest.Analyst, CreatedUTC: manifest.CreatedUTC, UpdatedUTC: manifest.UpdatedUTC, SampleCount: len(manifest.Samples), Path: filepath.Join(l.Root, "cases", entry.Name())})
 	}
-	sort.Slice(result, func(i, j int) bool { return result[i].UpdatedUTC > result[j].UpdatedUTC })
+	// Status changes update UpdatedUTC, but must not reorder the analysis grid.
+	sort.Slice(result, func(i, j int) bool {
+		if result[i].CreatedUTC == result[j].CreatedUTC {
+			return result[i].CaseID < result[j].CaseID
+		}
+		return result[i].CreatedUTC > result[j].CreatedUTC
+	})
 	return result
+}
+
+func (l *Legacy) deleteCase(caseID, confirmation string) (string, error) {
+	if !validCaseID(caseID) {
+		return "", errors.New("invalid case id")
+	}
+	if confirmation != caseID {
+		return "", errors.New("подтверждение не совпадает с ID анализа")
+	}
+	manifest, err := l.loadCase(caseID)
+	if err != nil {
+		return "", err
+	}
+	if manifest.CaseID != caseID {
+		return "", errors.New("case_id в манифесте не совпадает с удаляемым анализом")
+	}
+	casesRoot := filepath.Join(l.Root, "cases")
+	caseDir := filepath.Join(casesRoot, caseID)
+	relative, err := filepath.Rel(casesRoot, caseDir)
+	if err != nil || relative != caseID {
+		return "", errors.New("небезопасный путь удаления анализа")
+	}
+	info, err := os.Lstat(caseDir)
+	if err != nil {
+		return "", err
+	}
+	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+		return "", errors.New("удаление возможно только для обычного каталога кейса")
+	}
+	trashRoot := filepath.Join(l.Root, "quarantine", "deleted-cases")
+	if err := os.MkdirAll(trashRoot, 0o700); err != nil {
+		return "", err
+	}
+	destination := filepath.Join(trashRoot, caseID+"-"+randomID())
+	if _, err := os.Lstat(destination); err == nil {
+		return "", errors.New("корзина уже содержит такой объект; повторите операцию")
+	} else if !os.IsNotExist(err) {
+		return "", err
+	}
+	if err := os.Rename(caseDir, destination); err != nil {
+		return "", err
+	}
+	return destination, nil
 }
 
 func (l *Legacy) overview(jobs *JobManager) map[string]any {
