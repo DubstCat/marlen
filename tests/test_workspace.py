@@ -42,7 +42,7 @@ class WorkspaceTests(WorkspaceTestCase):
             custom = external_root / "templates" / "report.md"
             custom.parent.mkdir()
             custom.write_text("custom {{CASE_ID}}", encoding="utf-8")
-            self.assertEqual(external.resource_file("templates/report.md"), custom)
+            self.assertEqual(external.resource_file("templates/report.md"), custom.resolve())
 
     def test_invalid_or_duplicate_case_is_rejected(self):
         self.create_case()

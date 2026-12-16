@@ -3,11 +3,15 @@ package marlen
 import (
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 )
 
 func TestRenderPDFPreview(t *testing.T) {
+	if err := exec.Command("python", "-c", "import fitz").Run(); err != nil {
+		t.Skip("PyMuPDF is not installed")
+	}
 	root, err := filepath.Abs(filepath.Join("..", ".."))
 	if err != nil {
 		t.Fatal(err)
