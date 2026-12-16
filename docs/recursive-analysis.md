@@ -12,7 +12,7 @@
 
 ## Автоматические probes
 
-- ZIP/OOXML и доступные 7z/RAR через проверенные static parsers; ZIP encryption обрабатывается с `MALRE_ARCHIVE_PASSWORD` (по умолчанию `infected`) без сохранения пароля в отчёте;
+- ZIP/OOXML и доступные 7z/RAR через проверенные static parsers; ZIP encryption обрабатывается с `MARLEN_ARCHIVE_PASSWORD` (по умолчанию `infected`) без сохранения пароля в отчёте;
 - TAR через bounded `tarfile` reader только в памяти, с проверкой путей/размеров и без записи членов в filesystem;
 - PE overlay, PNG/JPEG/GIF trailing data;
 - встроенные PE/ELF/PDF/ZIP/gzip/7z по структурным сигнатурам;

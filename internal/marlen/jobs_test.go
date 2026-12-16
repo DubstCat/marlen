@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -141,6 +142,52 @@ func TestConcurrentChatRunsWhilePipelineIsBlocked(t *testing.T) {
 		waitForJobState(t, manager, job.ID, "completed")
 	case <-time.After(2 * time.Second):
 		t.Fatal("pipeline did not finish")
+	}
+}
+
+func TestSessionBindingIgnoresSwarmWorkers(t *testing.T) {
+	job := &Job{}
+	job.setSessionFromEvent(AIStreamEvent{Type: "session.bound", Data: map[string]any{"sessionID": "ses_coordinator", "analysisRole": "coordinator"}})
+	job.setSessionFromEvent(AIStreamEvent{Type: "session.bound", Data: map[string]any{"sessionID": "ses_worker", "analysisRole": "worker"}})
+	if job.SessionID != "ses_coordinator" {
+		t.Fatalf("worker replaced coordinator session: %s", job.SessionID)
+	}
+	job.setSessionFromEvent(AIStreamEvent{Type: "session.bound", Data: map[string]any{"sessionID": "ses_review", "analysisRole": "coordinator"}})
+	if job.SessionID != "ses_review" {
+		t.Fatalf("coordinator review was not bound: %s", job.SessionID)
+	}
+}
+
+func TestAddEventBoundsLargeDataStrings(t *testing.T) {
+	manager := NewJobManager(t.TempDir())
+	job := manager.Submit("pipeline", "synthetic", "CASE-LARGE-EVENT", "", func(job *Job) (any, error) { return nil, nil })
+	large := strings.Repeat("x", 12000)
+	manager.AddEvent(job.ID, AIStreamEvent{Type: "session.tool.success", Data: map[string]any{"output": large, "nested": []any{large}}})
+	stored := manager.Get(job.ID).Events[0].Data
+	output, _ := stored["output"].(string)
+	if len(output) > 8100 || !strings.HasSuffix(output, "MARLEN]") {
+		t.Fatalf("large event data was not bounded: %d", len(output))
+	}
+	nested, _ := stored["nested"].([]any)
+	if nested[0].(string) != output {
+		t.Fatal("nested strings were not bounded consistently")
+	}
+}
+
+func TestAddEventKeepsLatestTerminalEvents(t *testing.T) {
+	manager := NewJobManager(t.TempDir())
+	job := manager.Submit("pipeline", "synthetic", "CASE-EVENTS", "", func(job *Job) (any, error) { return nil, nil })
+	for index := 0; index < 599; index++ {
+		manager.AddEvent(job.ID, AIStreamEvent{Type: "session.text.delta", Text: "delta"})
+	}
+	manager.AddEvent(job.ID, AIStreamEvent{Type: "session.execution.succeeded"})
+	manager.AddEvent(job.ID, AIStreamEvent{Type: "analysis.report.completed"})
+	stored := manager.Get(job.ID)
+	if len(stored.Events) != 500 || stored.EventsDropped != 101 {
+		t.Fatalf("unexpected retention: events=%d dropped=%d", len(stored.Events), stored.EventsDropped)
+	}
+	if stored.Events[len(stored.Events)-1].Type != "analysis.report.completed" || stored.Events[len(stored.Events)-2].Type != "session.execution.succeeded" {
+		t.Fatalf("terminal events were lost: %+v", stored.Events[len(stored.Events)-2:])
 	}
 }
 

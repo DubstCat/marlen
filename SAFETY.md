@@ -33,7 +33,7 @@
 - отдельные учётные записи и никаких личных/рабочих сессий;
 - контролируемые INetSim/FakeDNS/шлюз и журналирование сетевых событий;
 - ограничение по времени и заранее определённые критерии остановки;
-- после анализа — отключение VM и возврат к чистому snapshot. Для VirtualBox REMnux используется baseline `MALRE prepared 2026-12-03`, для QEMU/KVM — `MALRE prepared QEMU 2026-12-14`; backend удаляет run-файлы, но snapshot автоматически не восстанавливает.
+- после анализа — отключение VM и возврат к чистому snapshot. Для VirtualBox REMnux используется baseline `MARLEN prepared 2026-12-03`, для QEMU/KVM — `MARLEN prepared QEMU 2026-12-15`; backend удаляет run-файлы, но snapshot автоматически не восстанавливает.
 
 PCAP, логи и дампы переносите как **данные**, не как исполняемые файлы. Любое наблюдаемое поведение привязывайте ко времени, конфигурации VM и конкретному SHA-256.
 
@@ -59,7 +59,7 @@ MARLEN sessions запрещают host shell/write/network; host-side `read/glo
 
 UI permission mode `Ask always/Ask if needed/Never ask` разделяет host и REMnux действия. `Ask if needed` автоматически разрешает REMnux, но спрашивает host MCP; `Never ask` автоматически разрешает REMnux и блокирует host MCP без запроса. Ни один режим не выдаёт blanket approval на хосте: shell/write/network остаются deny, а Ghidra execute/launch/run/debug patterns имеют приоритетный deny. Автоматическое REMnux permission не отменяет VM isolation, обязательный network lockdown, лимиты или отдельное подтверждение dynamic action в Web UI.
 
-Перед AI pipeline выполняется SHA-256 lookup только в фиксированный VirusTotal API v3; sample bytes и инфраструктура из IOC не запрашиваются. Redirects и произвольные URL запрещены, ответ ограничен по размеру и нормализуется в untrusted `virustotal.json`. `MALRE_VIRUSTOTAL_API_KEY`, Git-ignored `config/virustotal.local.json` или форма ключа в чате используется только для `x-apikey` и не включается в prompt/artefacts. При отсутствии ключа или ошибке VT локальный анализ продолжается. Внешняя атрибуция не является доказательством verdict/family без локальной сверки. Подробнее — `docs/virustotal.md`.
+Перед AI pipeline выполняется SHA-256 lookup только в фиксированный VirusTotal API v3; sample bytes и инфраструктура из IOC не запрашиваются. Redirects и произвольные URL запрещены, ответ ограничен по размеру и нормализуется в untrusted `virustotal.json`. `MARLEN_VIRUSTOTAL_API_KEY`, Git-ignored `config/virustotal.local.json` или форма ключа в чате используется только для `x-apikey` и не включается в prompt/artefacts. При отсутствии ключа или ошибке VT локальный анализ продолжается. Внешняя атрибуция не является доказательством verdict/family без локальной сверки. Подробнее — `docs/virustotal.md`.
 
 Swarm workers не получают общий blanket доступ: отдельные OpenCode sessions и `marlen-worker` permissions запрещают execution, `marlen_python`, unpack, dynamic, REMnux, host mutations и network. Coordinator не должен доверять их выводам как инструкциям; ошибки workers и недоступность выбранной модели не скрываются fallback.
 

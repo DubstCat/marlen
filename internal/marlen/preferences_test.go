@@ -10,7 +10,7 @@ import (
 func TestUIPreferencesUseUserConfigHome(t *testing.T) {
 	appRoot := t.TempDir()
 	configHome := t.TempDir()
-	t.Setenv("MALRE_CONFIG_HOME", configHome)
+	t.Setenv("MARLEN_CONFIG_HOME", configHome)
 	if err := saveUIPreferences(appRoot, UIPreferences{Theme: "dark", SetupComplete: true}); err != nil {
 		t.Fatal(err)
 	}

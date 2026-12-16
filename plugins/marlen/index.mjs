@@ -57,7 +57,7 @@ async function executePython(input, context, ctx) {
       cwd: runtime.workspace,
       shell: false,
       windowsHide: true,
-      env: { ...process.env, PYTHONIOENCODING: "utf-8", PYTHONUTF8: "1", MALRE_APP_ROOT: runtime.app_root, MALRE_WORKSPACE: runtime.workspace },
+      env: { ...process.env, PYTHONIOENCODING: "utf-8", PYTHONUTF8: "1", MARLEN_APP_ROOT: runtime.app_root, MARLEN_WORKSPACE: runtime.workspace },
       stdio: ["pipe", "pipe", "pipe"],
     })
     let stdout = ""
@@ -136,7 +136,7 @@ async function executeUnpack(input, context, ctx) {
       cwd: runtime.workspace,
       shell: false,
       windowsHide: true,
-      env: { ...process.env, PYTHONIOENCODING: "utf-8", PYTHONUTF8: "1", MALRE_APP_ROOT: runtime.app_root, MALRE_WORKSPACE: runtime.workspace },
+      env: { ...process.env, PYTHONIOENCODING: "utf-8", PYTHONUTF8: "1", MARLEN_APP_ROOT: runtime.app_root, MARLEN_WORKSPACE: runtime.workspace },
       stdio: ["pipe", "pipe", "pipe"],
     })
     let stdout = ""
@@ -216,7 +216,7 @@ export default Plugin.define({
       editor.add({
         name: "marlen_python",
         options: { codemode: false },
-        description: "Run supplied Python analysis source against a registered sample inside REMnux only. Network lockdown is mandatory and session permissions control approval. The script receives the sample as sys.argv[1], MALRE_SAMPLE_PATH, MALRE_WORK_DIR and optional MALRE_RESULT_PATH in the guest. Never executes on the host.",
+        description: "Run supplied Python analysis source against a registered sample inside REMnux only. Network lockdown is mandatory and session permissions control approval. The script receives the sample as sys.argv[1], MARLEN_SAMPLE_PATH, MARLEN_WORK_DIR and optional MARLEN_RESULT_PATH in the guest. Never executes on the host.",
         input: {
           type: "object",
           properties: {

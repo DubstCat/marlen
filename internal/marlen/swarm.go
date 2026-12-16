@@ -84,7 +84,7 @@ func (l *Legacy) analyzeSwarm(ctx context.Context, caseID, sha string, model Mod
 	}
 	planPrompt := basePrompt + `
 
-РЕЖИМ SWARM PLANNING. Не формируй verdict и не вызывай tools. Вместо предыдущего формата верни ТОЛЬКО JSON {"tasks":[{"id":"...","title":"...","instructions":"..."}]} с 1–4 независимыми узкими задачами статического анализа. ID только строчные a-z0-9_-. Разделяй работу по реально незакрытым вопросам Evidence, без повторения уже собранного triage. Каждая задача будет выполнена отдельной worker-моделью.`
+РЕЖИМ SWARM PLANNING. Не формируй verdict и не вызывай tools. Вместо предыдущего формата верни ТОЛЬКО JSON {"tasks":[{"id":"...","title":"...","instructions":"..."}]} с 1–4 независимыми узкими задачами статического анализа. ID только строчные a-z0-9_-. Разделяй работу по реально незакрытым вопросам Evidence, без повторения уже собранного triage. Для маленьких файлов (<1 MiB) выбирай 1–2 задачи, для более крупных 2–4; не создавай лишнюю работу. Каждая задача будет выполнена отдельной worker-моделью.`
 	planResponse, err := l.runSidecarStream(ctx, map[string]any{
 		"prompt": planPrompt, "model": model, "permissionMode": normalizePermissionMode(permissionMode),
 		"timeoutMs": 300000, "directory": l.Root, "sampleSHA256": sha,

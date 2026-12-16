@@ -109,7 +109,7 @@ func (s *virusTotalService) lookup(ctx context.Context, sha, apiKey string) Viru
 	record := VirusTotalRecord{SchemaVersion: 1, CreatedUTC: time.Now().UTC().Format(time.RFC3339), SampleSHA256: sha, SampleUploaded: false, TrustModel: "external_untrusted_context_requires_local_evidence_corroboration"}
 	if apiKey == "" {
 		record.Status = "requires_key"
-		record.Error = "Укажите MALRE_VIRUSTOTAL_API_KEY или config/virustotal.local.json"
+		record.Error = "Укажите MARLEN_VIRUSTOTAL_API_KEY или config/virustotal.local.json"
 		return record
 	}
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, s.baseURL+url.PathEscape(sha), nil)
@@ -232,7 +232,7 @@ func (s *virusTotalService) lookup(ctx context.Context, sha, apiKey string) Viru
 }
 
 func virusTotalAuthKey(root string) string {
-	if key := strings.TrimSpace(os.Getenv("MALRE_VIRUSTOTAL_API_KEY")); key != "" {
+	if key := strings.TrimSpace(os.Getenv("MARLEN_VIRUSTOTAL_API_KEY")); key != "" {
 		return key
 	}
 	data, err := os.ReadFile(filepath.Join(root, "config", "virustotal.local.json"))

@@ -34,7 +34,7 @@ class WorkspaceTests(WorkspaceTestCase):
     def test_application_resources_serve_empty_external_workspace(self):
         external_root = self.root / "empty-external-workspace"
         external_root.mkdir()
-        with patch.dict(os.environ, {"MALRE_APP_ROOT": str(PROJECT_ROOT)}):
+        with patch.dict(os.environ, {"MARLEN_APP_ROOT": str(PROJECT_ROOT)}):
             external = Workspace(external_root)
             case_dir = external.create_case("CASE-EXTERNAL", "External", "tester")
             self.assertIn("CASE-EXTERNAL", (case_dir / "report" / "report.md").read_text(encoding="utf-8"))

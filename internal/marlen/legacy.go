@@ -46,7 +46,7 @@ func NewLegacy(appRoot string, workspace ...string) (*Legacy, error) {
 		return nil, fmt.Errorf("workspace недоступен: %w", err)
 	}
 	python := ""
-	if configured := os.Getenv("MALRE_PYTHON"); configured != "" {
+	if configured := os.Getenv("MARLEN_PYTHON"); configured != "" {
 		python, err = exec.LookPath(configured)
 	} else {
 		python, err = exec.LookPath("python")
@@ -55,16 +55,16 @@ func NewLegacy(appRoot string, workspace ...string) (*Legacy, error) {
 		}
 	}
 	if err != nil {
-		return nil, errors.New("Python 3.10+ не найден; установите Python или задайте MALRE_PYTHON")
+		return nil, errors.New("Python 3.10+ не найден; установите Python или задайте MARLEN_PYTHON")
 	}
 	node := ""
-	if configured := os.Getenv("MALRE_NODE"); configured != "" {
+	if configured := os.Getenv("MARLEN_NODE"); configured != "" {
 		node, err = exec.LookPath(configured)
 	} else {
 		node, err = exec.LookPath("node")
 	}
 	if err != nil {
-		return nil, errors.New("Node.js не найден; установите Node.js или задайте MALRE_NODE")
+		return nil, errors.New("Node.js не найден; установите Node.js или задайте MARLEN_NODE")
 	}
 	if _, err := os.Stat(filepath.Join(absolute, "sidecar", "index.mjs")); err != nil {
 		return nil, fmt.Errorf("OpenCode sidecar не найден в %s: %w", absolute, err)
@@ -87,7 +87,7 @@ func (l *Legacy) runPythonEnv(ctx context.Context, extraEnv []string, args ...st
 	workerArgs := append([]string{filepath.Join(l.AppRoot, "harness.py"), "--root", l.Root}, args...)
 	command := exec.CommandContext(ctx, l.Python, workerArgs...)
 	command.Dir = l.Root
-	command.Env = append(append(os.Environ(), "PYTHONIOENCODING=utf-8", "PYTHONUTF8=1", "MALRE_APP_ROOT="+l.AppRoot, "MALRE_WORKSPACE="+l.Root), extraEnv...)
+	command.Env = append(append(os.Environ(), "PYTHONIOENCODING=utf-8", "PYTHONUTF8=1", "MARLEN_APP_ROOT="+l.AppRoot, "MARLEN_WORKSPACE="+l.Root), extraEnv...)
 	var stdout, stderr bytes.Buffer
 	command.Stdout = &stdout
 	command.Stderr = &stderr

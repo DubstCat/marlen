@@ -21,7 +21,7 @@ func isAppRoot(path string) bool {
 }
 
 func ResolveAppRoot(explicit, cwd string) (string, error) {
-	candidates := []string{explicit, os.Getenv("MALRE_APP_ROOT")}
+	candidates := []string{explicit, os.Getenv("MARLEN_APP_ROOT")}
 	if isAppRoot(cwd) {
 		candidates = append(candidates, cwd)
 	}
@@ -38,11 +38,11 @@ func ResolveAppRoot(explicit, cwd string) (string, error) {
 			return absolute, nil
 		}
 	}
-	return "", errors.New("не найден каталог приложения MARLEN (harness.py и sidecar/index.mjs); используйте --app-root или MALRE_APP_ROOT")
+	return "", errors.New("не найден каталог приложения MARLEN (harness.py и sidecar/index.mjs); используйте --app-root или MARLEN_APP_ROOT")
 }
 
 func marlenConfigPath(appRoot, name string) string {
-	if directory := os.Getenv("MALRE_CONFIG_HOME"); directory != "" {
+	if directory := os.Getenv("MARLEN_CONFIG_HOME"); directory != "" {
 		return filepath.Join(directory, name)
 	}
 	return filepath.Join(appRoot, "config", name)
@@ -72,7 +72,7 @@ func ResolveWorkspace(explicit, compatibilityRoot, cwd string) (string, error) {
 		selected = compatibilityRoot
 	}
 	if selected == "" {
-		selected = os.Getenv("MALRE_WORKSPACE")
+		selected = os.Getenv("MARLEN_WORKSPACE")
 	}
 	if selected == "" {
 		selected = cwd

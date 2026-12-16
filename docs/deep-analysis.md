@@ -19,4 +19,4 @@
 
 Значения `EncryptionKDFSalt`, `RandomXorStartOffset` и похожие строки не заполняют алгоритм автоматически. Для них нужны xrefs/decompile. `UPX` — compression, а не encryption с ключом. При отсутствии доказательств поля остаются пустыми: отчёт не выдумывает алгоритм или ключ.
 
-Derived PE/unpacked files хранятся как read-only `.bin` с отдельными SHA-256 и provenance. REA/Ghidra используют их только для статического анализа. Никакой member не исполняется.
+Derived PE/unpacked files и документы OLE/RTF/PDF хранятся как read-only `.bin` с отдельными SHA-256 и provenance. REA/Ghidra и статические OLE-парсеры используют их только как данные. Никакой member не исполняется.

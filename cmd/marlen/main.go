@@ -26,7 +26,7 @@ func main() {
 		os.Exit(1)
 	}
 	workspaceChoice := *workspaceFlag
-	if workspaceChoice == "" && *rootFlag == "" && os.Getenv("MALRE_WORKSPACE") == "" {
+	if workspaceChoice == "" && *rootFlag == "" && os.Getenv("MARLEN_WORKSPACE") == "" {
 		workspaceChoice = marlen.WorkspacePreference(appRoot)
 	}
 	workspace, err := marlen.ResolveWorkspace(workspaceChoice, *rootFlag, cwd)

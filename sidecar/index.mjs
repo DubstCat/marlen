@@ -86,7 +86,7 @@ async function prepareSession(client, input, model, emit) {
       metadata: { marlen: true, sampleSHA256: input.sampleSHA256 || "", marlenToolset: 3, marlenPermissionMode: requestedMode, marlenAnalysisRole: worker ? "worker" : "coordinator", ...(worker && input.parentSessionID ? { marlenParentSessionID: String(input.parentSessionID) } : {}) },
       permissions: worker ? workerPermissions() : sessionPermissions(requestedMode),
     })
-    emit({ kind: "session", sessionID: session.id, model: session.model || model })
+    emit({ kind: "session", sessionID: session.id, model: session.model || model, analysisRole: worker ? "worker" : "coordinator" })
     return session
   }
   let session = await client.session.get({ sessionID: String(input.sessionID) })
@@ -120,7 +120,7 @@ async function prepareSession(client, input, model, emit) {
   const metadata = { ...(session.metadata || {}), marlen: true, sampleSHA256: input.sampleSHA256, marlenToolset: 3, marlenPermissionMode: requestedMode }
   await client.session.update({ sessionID: session.id, metadata, permissions: worker ? workerPermissions() : sessionPermissions(requestedMode) })
   session.metadata = metadata
-  emit({ kind: "session", sessionID: session.id, model: session.model || null, ...(previousSessionID ? { replacesSessionID: previousSessionID } : {}) })
+  emit({ kind: "session", sessionID: session.id, model: session.model || null, analysisRole: worker ? "worker" : "coordinator", ...(previousSessionID ? { replacesSessionID: previousSessionID } : {}) })
   return session
 }
 

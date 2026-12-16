@@ -27,7 +27,7 @@
     "host": "127.0.0.1",
     "port": 2222,
     "username": "remnux",
-    "password_env": "MALRE_REMNUX_PASSWORD",
+    "password_env": "MARLEN_REMNUX_PASSWORD",
     "known_hosts": "config/remnux_known_hosts",
     "vm_backend": "virtualbox",
     "vm_name": "remnux-noble-amd64-virtualbox",

@@ -21,7 +21,7 @@ Harness управляет отдельной REMnux VM через VirtualBox CL
 }
 ```
 
-Для этой схемы используется отдельная libvirt-сеть `marlen-isolated` без `<forward>` и без bridge в LAN. В проверенной QEMU VM Netplan задаёт статический `192.168.153.50/24` на `ens3` без gateway и DNS. SSH идёт напрямую с хоста на guest port 22; VirtualBox NAT forwarding не нужен. VNC доступен только на `127.0.0.1`. Не добавляйте shared folders, host filesystem passthrough, USB, clipboard или drag-and-drop. Гостевой `MALRE_OUTPUT` остаётся обязательным вторым рубежом даже при изолированной libvirt-сети.
+Для этой схемы используется отдельная libvirt-сеть `marlen-isolated` без `<forward>` и без bridge в LAN. В проверенной QEMU VM Netplan задаёт статический `192.168.153.50/24` на `ens3` без gateway и DNS. SSH идёт напрямую с хоста на guest port 22; VirtualBox NAT forwarding не нужен. VNC доступен только на `127.0.0.1`. Не добавляйте shared folders, host filesystem passthrough, USB, clipboard или drag-and-drop. Гостевой `MARLEN_OUTPUT` остаётся обязательным вторым рубежом даже при изолированной libvirt-сети.
 
 Официальный REMnux Proxmox QCOW2 можно использовать как диск QEMU после проверки SHA-256 с [страницы загрузки](https://docs.remnux.org/install-distro/get-virtual-appliance). Рекомендуемые параметры: 2 vCPU, 4 GiB RAM, SeaBIOS, VirtIO SCSI и VirtIO network. Переход с VirtualBox на новую VM считается сменой машины: старый snapshot и SSH host key не переносятся автоматически.
 
@@ -46,7 +46,7 @@ Harness управляет отдельной REMnux VM через VirtualBox CL
 }
 ```
 
-Альтернатива — переменная `MALRE_REMNUX_PASSWORD`. При смене SSH host key подключение отклоняется; не удаляйте `remnux_known_hosts` автоматически. Сначала установите причину смены ключа, затем явно закрепите новый ключ.
+Альтернатива — переменная `MARLEN_REMNUX_PASSWORD`. При смене SSH host key подключение отклоняется; не удаляйте `remnux_known_hosts` автоматически. Сначала установите причину смены ключа, затем явно закрепите новый ключ.
 
 ## Проверка и подготовка
 
@@ -62,7 +62,7 @@ python harness.py remnux-prepare
 `remnux-prepare` загружает runner в `/var/tmp/malre-runs`, затем под root:
 
 1. Создаёт системного пользователя `malre-sandbox` без home и login shell.
-2. Создаёт/обновляет только цепочку `MALRE_OUTPUT` и помещает её jump первым в `OUTPUT`; другие цепочки не очищаются.
+2. Создаёт/обновляет только цепочку `MARLEN_OUTPUT` и помещает её jump первым в `OUTPUT`; другие цепочки не очищаются.
 3. Разрешает loopback и `ESTABLISHED,RELATED` (включая ответы на входящий SSH).
 4. Блокирует остальные новые исходящие соединения.
 5. От sandbox user проверяет, что соединение к документационному `192.0.2.1:80` заблокировано.
@@ -85,7 +85,7 @@ OpenCode custom agent `marlen` видит прямой tool `marlen_python`, н�
 printf '%s\n' 'import sys, hashlib; print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' | python3 harness.py --root . ai-python CASE-001 <sha256> --execute-in-remnux --timeout 60 --json
 ```
 
-Скрипт получает sample как `sys.argv[1]` и `MALRE_SAMPLE_PATH`, изолированный `MALRE_WORK_DIR`, optional `MALRE_RESULT_PATH` для JSON до 1 MiB. Исполняется `/usr/bin/python3 -I -B` под `malre-sandbox` с `no_new_privs`, scrubbed env и timeout 1–300. Trusted runner проверяет uploaded script/sample SHA-256 и повторно применяет lockdown непосредственно перед `Popen`. stdout/stderr сохраняют максимум 64 KiB каждый. Host execution fallback отсутствует.
+Скрипт получает sample как `sys.argv[1]` и `MARLEN_SAMPLE_PATH`, изолированный `MARLEN_WORK_DIR`, optional `MARLEN_RESULT_PATH` для JSON до 1 MiB. Исполняется `/usr/bin/python3 -I -B` под `malre-sandbox` с `no_new_privs`, scrubbed env и timeout 1–300. Trusted runner проверяет uploaded script/sample SHA-256 и повторно применяет lockdown непосредственно перед `Popen`. stdout/stderr сохраняют максимум 64 KiB каждый. Host execution fallback отсутствует.
 
 Evidence: `cases/<CASE>/artifacts/ai-python/<sha256>/<run-id>/script.py`, `provenance.json`, `result.json`. Исходник read-only, output остаётся untrusted. AI/dynamic/archive/prepare используют общую OS-backed `config/remnux-run.lock` для сериализации между Go, CLI и OpenCode plugin. Timeout/transport не всегда доказывают, что remote process не запустился; это явно отмечается в result и может требовать ручной проверки VM. VM escape и loopback/established SSH limitations остаются теми же.
 
@@ -147,9 +147,9 @@ cases/<CASE>/artifacts/dynamic/<sha256>/<run-id>/
 
 ## Baseline snapshot
 
-Подготовленное состояние сохранено в VirtualBox snapshot `MALRE prepared 2026-12-03` (UUID `30497653-eea7-4ac7-830c-0921b37792dc`). В него входят sandbox user, persistent lockdown service, исправленный Speakeasy и отключённые clipboard/drag-and-drop.
+Подготовленное состояние сохранено в VirtualBox snapshot `MARLEN prepared 2026-12-03` (UUID `30497653-eea7-4ac7-830c-0921b37792dc`). В него входят sandbox user, persistent lockdown service, исправленный Speakeasy и отключённые clipboard/drag-and-drop.
 
-Для QEMU/KVM отдельно создан offline snapshot `MALRE prepared QEMU 2026-12-14`: статический isolated IP, SSH, sandbox user и persistent lockdown, без запуска образцов. Восстановление выполняется через `virsh --connect=qemu:///system snapshot-revert --domain remnux-noble-amd64-qemu --snapshotname "MALRE prepared QEMU 2026-12-14"`.
+Для QEMU/KVM отдельно создан offline snapshot `MARLEN prepared QEMU 2026-12-15`: статический isolated IP, SSH, sandbox user и persistent lockdown, без запуска образцов. Восстановление выполняется через `virsh --connect=qemu:///system snapshot-revert --domain remnux-noble-amd64-qemu --snapshotname "MARLEN prepared QEMU 2026-12-15"`.
 
 Backend удаляет remote run и процессы sandbox user, но **не восстанавливает snapshot автоматически**. После реального подозрительного/вредоносного запуска, особенно при возможном privilege escalation, вернитесь к соответствующему чистому snapshot после проверки скачанных Evidence. Не восстанавливайте snapshot до завершения download, иначе несохранённые удалённые данные будут потеряны.
 

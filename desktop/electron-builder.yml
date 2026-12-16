@@ -1,0 +1,30 @@
+appId: marlen
+productName: MARLEN
+directories:
+  output: dist
+files:
+  - main.cjs
+  - preload.cjs
+  - package.json
+extraResources:
+  - from: resources
+    to: runtime
+    filter:
+      - "**/*"
+      - "!cases{,/**}"
+      - "!logs{,/**}"
+      - "!quarantine{,/**}"
+      - "!config/*.local.json"
+      - "!config/remnux_known_hosts"
+      - "!config/remnux-run.lock"
+      - "!config/remnux-preflight.json"
+      - "!**/*.log"
+      - "!**/*.pyc"
+      - "!**/__pycache__{,/**}"
+      - "!**/.git{,/**}"
+linux:
+  target: AppImage
+  category: Security
+  icon: assets/marlen.svg
+  executableName: marlen
+  syncDesktopName: true

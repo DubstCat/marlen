@@ -7,7 +7,7 @@ import (
 )
 
 func TestResolveWorkspacePrecedence(t *testing.T) {
-	t.Setenv("MALRE_WORKSPACE", "from-environment")
+	t.Setenv("MARLEN_WORKSPACE", "from-environment")
 	got, err := ResolveWorkspace("from-flag", "from-root", "from-cwd")
 	if err != nil || got != filepath.Join(mustAbs(t, "from-flag")) {
 		t.Fatalf("explicit workspace did not win: %q, %v", got, err)

@@ -465,11 +465,12 @@ func (s *Server) chat(writer http.ResponseWriter, request *http.Request) error {
 	if err != nil {
 		return &APIError{Status: 404, Message: err.Error()}
 	}
-	sessionID := s.jobs.AISession(payload.CaseID, sample.SHA256)
+	sessionID := ""
+	if analysis, ok := sample.Analyses["ai_analysis"].(map[string]any); ok {
+		sessionID, _ = analysis["session_id"].(string)
+	}
 	if sessionID == "" {
-		if analysis, ok := sample.Analyses["ai_analysis"].(map[string]any); ok {
-			sessionID, _ = analysis["session_id"].(string)
-		}
+		sessionID = s.jobs.AISession(payload.CaseID, sample.SHA256)
 	}
 	if sessionID == "" {
 		return &APIError{Status: 409, Message: "AI-сессия ещё не создана. Дождитесь начала AI-анализа."}

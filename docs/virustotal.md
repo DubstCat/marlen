@@ -9,7 +9,7 @@
 Нужен собственный API key VirusTotal. Доступны два способа настройки без сохранения ключа в Git:
 
 ```powershell
-$env:MALRE_VIRUSTOTAL_API_KEY = "<api-key>"
+$env:MARLEN_VIRUSTOTAL_API_KEY = "<api-key>"
 ```
 
 или `config/virustotal.local.json` (Git-ignored):

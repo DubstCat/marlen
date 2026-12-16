@@ -41,7 +41,7 @@ func (l *Legacy) runPythonDynamic(ctx context.Context, caseID, sha, runtime stri
 	args := []string{filepath.Join(l.AppRoot, "harness.py"), "--root", l.Root, "dynamic-remnux", caseID, sha, "--execute-in-remnux", "--runtime", runtime, "--timeout", strconv.Itoa(timeout), "--analyst", analyst, "--progress-json"}
 	command := exec.CommandContext(ctx, l.Python, args...)
 	command.Dir = l.Root
-	command.Env = append(os.Environ(), "PYTHONIOENCODING=utf-8", "PYTHONUTF8=1", "MALRE_APP_ROOT="+l.AppRoot, "MALRE_WORKSPACE="+l.Root)
+	command.Env = append(os.Environ(), "PYTHONIOENCODING=utf-8", "PYTHONUTF8=1", "MARLEN_APP_ROOT="+l.AppRoot, "MARLEN_WORKSPACE="+l.Root)
 	var stderr bytes.Buffer
 	command.Stderr = &stderr
 	stdout, err := command.StdoutPipe()

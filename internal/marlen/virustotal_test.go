@@ -89,7 +89,7 @@ func TestSaveVirusTotalKey(t *testing.T) {
 }
 
 func TestOverviewExposesOnlyVirusTotalKeyConfiguredFlag(t *testing.T) {
-	t.Setenv("MALRE_VIRUSTOTAL_API_KEY", "")
+	t.Setenv("MARLEN_VIRUSTOTAL_API_KEY", "")
 	root := t.TempDir()
 	if err := saveVirusTotalKey(root, "overview-secret-key"); err != nil {
 		t.Fatal(err)
@@ -109,7 +109,7 @@ func TestOverviewExposesOnlyVirusTotalKeyConfiguredFlag(t *testing.T) {
 }
 
 func TestLookupVirusTotalAppendsChatEvent(t *testing.T) {
-	t.Setenv("MALRE_VIRUSTOTAL_API_KEY", "")
+	t.Setenv("MARLEN_VIRUSTOTAL_API_KEY", "")
 	root := t.TempDir()
 	caseID := "CASE-VT-CHAT"
 	sha := strings.Repeat("d", 64)

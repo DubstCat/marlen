@@ -59,9 +59,10 @@ Python Web UI (старая):              harness.py ui → src/malware_harness
 | OpenCode bridge | `sidecar/index.mjs` | CLI-протокол: JSON в stdin, одна из команд `models` / `analyze-stream` / `permission-reply` |
 | OpenCode plugin | `plugins/marlen/index.mjs` | шаблон, при старте Go копируется в `<workspace>/.opencode/plugins/marlen/` |
 | Portable build | `tools/build_portable.py` | складывает ZIP в `dist/` |
+| PR CI / DevSecOps | `.github/workflows/ci.yml`, `codeql.yml` | Python/Go/JS matrix, Ruff, CodeQL, Gitleaks, Trivy; см. `docs/devops.md` |
 
-Переменные окружения, которые реально читаются: `MALRE_WORKSPACE`, `MALRE_APP_ROOT`, `MALRE_PYTHON`, `MALRE_NODE`, `MALRE_REMNUX_PASSWORD`, `MARLEN_ARCHIVE_PASSWORD`, `MALRE_FONT_REGULAR`/`MALRE_FONT_BOLD`.
-`MALRE_*` в коде — исторический префикс, менять его без нужды не надо.
+Переменные окружения, которые реально читаются: `MARLEN_WORKSPACE`, `MARLEN_APP_ROOT`, `MARLEN_PYTHON`, `MARLEN_NODE`, `MARLEN_REMNUX_PASSWORD`, `MARLEN_ARCHIVE_PASSWORD`, `MARLEN_FONT_REGULAR`/`MARLEN_FONT_BOLD`.
+`MARLEN_*` в коде — исторический префикс, менять его без нужды не надо.
 
 ---
 
@@ -88,7 +89,7 @@ Python Web UI (старая):              harness.py ui → src/malware_harness
 | `util.py` | Хеши, JSON/CSV/JSONL, atomic write, пути, `HarnessError` |
 | `fonts.py` | Поиск кириллического шрифта для PDF |
 | `assets/remnux_dynamic_runner.py` | **Исполняется в REMnux**: sandbox user, iptables lockdown, ELF native / PE Speakeasy, strace, tcpdump |
-| `assets/archive_runner.py` | **Исполняется в REMnux**: распаковка ZIP, лимиты, derived-экспорт, проверка Inno/PE |
+| `assets/archive_runner.py` | **Исполняется в REMnux**: распаковка ZIP, лимиты, derived-экспорт PE и OLE/RTF/PDF документов, проверка Inno/PE |
 | `assets/remnux_ai_python_runner.py` | **Исполняется в REMnux**: lockdown и запуск AI-authored Python |
 | `assets/web/` | Статика Python Web UI (`index.html`, `app.js`, `styles.css`) |
 
@@ -118,6 +119,8 @@ Python Web UI (старая):              harness.py ui → src/malware_harness
 
 | Файл | Назначение |
 |---|---|
+| `desktop/main.cjs` | Electron wrapper: запуск Go backend на свободном loopback-порту и sandboxed BrowserWindow |
+| `desktop/scripts/build-backend.mjs` | Сборка Go backend и подготовка runtime resources/AppImage, включая Python и sidecar |
 | `sidecar/index.mjs` | Официальный `@opencode/client`: список моделей, streaming-анализ, ответы на permission-запросы; редактирует секреты в выводе |
 | `sidecar/package.json` | Зависимость `@opencode/client`; ставится `npm ci --prefix sidecar` |
 | `plugins/marlen/index.mjs` | OpenCode plugin: агент `marlen`, REMnux tools и offer-only `marlen_dynamic_analysis` для кнопки подтверждения в чате |
@@ -346,7 +349,7 @@ cases/<CASE-ID>/
 - **Job** — асинхронная задача Go UI (`pipeline`, `card`, `dynamic`, …).
 - **Sidecar** — Node-процесс, мост к OpenCode SDK.
 - **Runner** — скрипт из `src/malware_harness/assets/`, исполняемый **в REMnux**.
-- **Lockdown** — iptables chain `MALRE_OUTPUT` + `no_new_privs` + sandbox user в VM.
+- **Lockdown** — iptables chain `MARLEN_OUTPUT` + `no_new_privs` + sandbox user в VM.
 - **Speakeasy** — эмулятор Windows API для PE; не native Windows.
 - **Derived** — файл, извлечённый из образца/архива; хранится отдельно с provenance.
 

@@ -16,11 +16,11 @@ $stderr = Join-Path $work "server.err"
 $server = $null
 $success = $false
 try {
-    $env:MALRE_CONFIG_HOME = Join-Path $work "config"
-    $env:MALRE_WORKSPACE = Join-Path $work "workspace"
-    $env:MALRE_APP_ROOT = $stagingPath
-    $env:MALRE_PYTHON = Join-Path $stagingPath "runtime\python\python.exe"
-    $env:MALRE_NODE = Join-Path $stagingPath "runtime\node\node.exe"
+    $env:MARLEN_CONFIG_HOME = Join-Path $work "config"
+    $env:MARLEN_WORKSPACE = Join-Path $work "workspace"
+    $env:MARLEN_APP_ROOT = $stagingPath
+    $env:MARLEN_PYTHON = Join-Path $stagingPath "runtime\python\python.exe"
+    $env:MARLEN_NODE = Join-Path $stagingPath "runtime\node\node.exe"
     $env:PYTHONDONTWRITEBYTECODE = "1"
     $env:PYTHONUTF8 = "1"
     $env:PATH = (Join-Path $stagingPath "runtime\opencode\node_modules\.bin") + ";" + (Join-Path $stagingPath "runtime\node") + ";" + $env:PATH
@@ -32,7 +32,7 @@ try {
     & (Join-Path $stagingPath "runtime\opencode\node_modules\.bin\opencode.cmd") --version
     if ($LASTEXITCODE -ne 0) { throw "Bundled OpenCode smoke failed" }
 
-    $server = Start-Process -FilePath (Join-Path $stagingPath "marlen.exe") -ArgumentList @("--app-root", $stagingPath, "--workspace", $env:MALRE_WORKSPACE, "--port", "0", "--no-browser") -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
+    $server = Start-Process -FilePath (Join-Path $stagingPath "marlen.exe") -ArgumentList @("--app-root", $stagingPath, "--workspace", $env:MARLEN_WORKSPACE, "--port", "0", "--no-browser") -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
     $url = $null
     for ($attempt = 0; $attempt -lt 60 -and -not $url; $attempt++) {
         Start-Sleep -Milliseconds 500
@@ -50,7 +50,7 @@ try {
     Write-Output ($overview | ConvertTo-Json -Depth 4)
     if (-not $overview.workspace) { throw "Overview smoke failed" }
     $preferences = Invoke-RestMethod -Uri ($base + "/api/ui-preferences") -Headers $headers -TimeoutSec 20
-    $body = @{theme = "dark"; setup_complete = $true; workspace = $env:MALRE_WORKSPACE; remnux_password = ""} | ConvertTo-Json
+    $body = @{theme = "dark"; setup_complete = $true; workspace = $env:MARLEN_WORKSPACE; remnux_password = ""} | ConvertTo-Json
     $saved = Invoke-RestMethod -Method Post -Uri ($base + "/api/ui-preferences") -Headers $headers -Body $body -ContentType "application/json" -TimeoutSec 20
     if (-not $saved.setup_complete -or $saved.theme -ne "dark") { throw "Theme setup smoke failed" }
     foreach ($name in @("remnux.local.json", "attribution.local.json", "virustotal.local.json")) {

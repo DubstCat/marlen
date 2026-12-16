@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 from pathlib import Path, PurePosixPath
 import stat
 import subprocess
@@ -74,6 +73,20 @@ class ArchiveDerivedTestCase(unittest.TestCase):
         self.assertEqual(result["sha256"], hashlib.sha256(payload.read_bytes()).hexdigest())
         self.assertEqual(result["sha1"], hashlib.sha1(payload.read_bytes()).hexdigest())
         self.assertEqual(result["md5"], hashlib.md5(payload.read_bytes()).hexdigest())
+
+    def test_document_copy_is_exported_as_read_only_analysis_data(self):
+        payload = self.work / "document.doc"
+        payload.write_bytes(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"synthetic document bytes; never executed")
+        member = member_record(payload, "document.doc")
+        exporter = self.exporter()
+        exporter.process([(payload, member)])
+        self.assertEqual(len(exporter.records), 1)
+        records = exporter.records
+        self.assertEqual(records[0]["kind"], "document")
+        self.assertEqual(records[0]["status"], "exported")
+        exported = self.artifacts / records[0]["output_path"]
+        self.assertEqual(exported.read_bytes(), payload.read_bytes())
+        self.assertEqual(exported.stat().st_mode & 0o222, 0)
 
     def test_pe_copy_is_generic_read_only_and_upx_failure_is_nonfatal(self):
         source = self.work / "odd;$(not-run).exe"

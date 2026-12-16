@@ -88,6 +88,9 @@ func (j *Job) setSessionFromEvent(event AIStreamEvent) {
 	if event.Data == nil {
 		return
 	}
+	if role, _ := event.Data["analysisRole"].(string); role == "worker" {
+		return
+	}
 	if j.SessionID == "" || event.Type == "session.bound" {
 		sessionID, _ := event.Data["sessionID"].(string)
 		if sessionID == "" {
@@ -163,6 +166,30 @@ func (m *JobManager) run(task jobTask) {
 	m.publishState(job.ID)
 }
 
+func compactEventData(value any) any {
+	switch typed := value.(type) {
+	case string:
+		if len(typed) > 8000 {
+			return typed[:8000] + "\n...[truncated by MARLEN]"
+		}
+		return typed
+	case []any:
+		result := make([]any, len(typed))
+		for index, item := range typed {
+			result[index] = compactEventData(item)
+		}
+		return result
+	case map[string]any:
+		result := make(map[string]any, len(typed))
+		for key, item := range typed {
+			result[key] = compactEventData(item)
+		}
+		return result
+	default:
+		return value
+	}
+}
+
 func (m *JobManager) AddEvent(id string, event AIStreamEvent) {
 	durable := event.Type == "session.bound" || event.Type == "session.accepted" || event.Type == "session.user"
 	m.mu.Lock()
@@ -175,11 +202,13 @@ func (m *JobManager) AddEvent(id string, event AIStreamEvent) {
 	if len(event.Text) > 4000 {
 		event.Text = event.Text[:4000]
 	}
+	event.Data = compactEventData(event.Data).(map[string]any)
 	if len(job.Events) >= 500 {
 		job.EventsDropped++
-	} else {
-		job.Events = append(job.Events, event)
+		copy(job.Events, job.Events[len(job.Events)-499:])
+		job.Events = job.Events[:499]
 	}
+	job.Events = append(job.Events, event)
 	m.mu.Unlock()
 	m.publishEvent(id, event)
 	if durable {

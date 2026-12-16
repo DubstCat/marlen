@@ -6,7 +6,7 @@
 
 ## Быстрый старт
 
-Требования AI Web UI: Python 3.10+, Node.js 22+, OpenCode 2.x и настроенный provider. Go нужен только для сборки из исходников. Workspace можно выбрать флагом `--workspace` (или существующим `--root`), `MALRE_WORKSPACE` и кнопкой «Выбрать папку» в sidebar. `MALRE_APP_ROOT`/`--app-root` задаёт отдельный каталог приложения; по умолчанию он определяется из исходного дерева или расположения portable binary. Активные jobs блокируют горячую смену workspace.
+Требования AI Web UI: Python 3.10+, Node.js 22+, OpenCode 2.x и настроенный provider. Go нужен только для сборки из исходников. Workspace можно выбрать флагом `--workspace` (или существующим `--root`), `MARLEN_WORKSPACE` и кнопкой «Выбрать папку» в sidebar. `MARLEN_APP_ROOT`/`--app-root` задаёт отдельный каталог приложения; по умолчанию он определяется из исходного дерева или расположения portable binary. Активные jobs блокируют горячую смену workspace.
 
 Локальная веб-панель:
 
@@ -15,6 +15,10 @@ go run ./cmd/marlen --no-browser
 ```
 
 Команда выведет URL с access token и откроет браузер (уберите `--no-browser`, чтобы открыть автоматически). Go-приложение использует официальный `@opencode/client` через локальный sidecar; модель AI-анализа выбирается в UI. Подробности — [docs/go-ai.md](docs/go-ai.md). Панель слушает только loopback и включает список «Анализы» со стабильным порядком и восстановимым удалением в `quarantine/deleted-cases`, chat-centric анализ образца, библиотеку «Образцы», «Песочницу» и PDF viewer. Страница анализа — единая беседа: дешёвые scripts сначала собирают компактные стартовые Evidence, затем модель отвечает и может вызывать разрешённые tools. Опциональный Swarm разделяет узкие подзадачи между отдельными worker-моделями, после чего основная coordinator-модель проверяет их выводы; worker permissions запрещают execution, unpack, dynamic и host mutations. Coordinator, reasoning variant, Swarm и worker model выбираются на панели настроек ещё до загрузки файла, а не только после создания анализа. ID анализа создаётся автоматически. Drag-and-drop файла на «Анализ» сразу запускает базовый и статический анализ; на экране остаются только имя файла, этапы и кнопки отчёта. Поддерживаются ZIP-архивы с паролем по умолчанию `infected`; распаковка выполняется только в REMnux с лимитами и без запуска членов. PDF и DOCX формируются по шаблонам `Отчёт.docx/.pdf` для легитимных/unknown и `Карточка ВПО пустая.docx` для suspicious/malicious. Для любого AI-вердикта модель дополнительно использует всю сессию анализа и результаты tools, чтобы заполнить предметные разделы о функционале, процессах, ФС, реестре, сети и защите от анализа; результат с provenance сохраняется в `report-narrative.json`, а для legitimate/unknown предметные страницы добавляются к исходному шаблону с нейтральными заголовками. Preview поддерживает страницы, масштаб кнопками/колёсиком и drag-to-pan. Динамический анализ запускается отдельной кнопкой с подтверждением; модель может предложить эту кнопку в чате, но не может подтвердить запуск. Этапы REMnux и скачанные Evidence отображаются в деталях работы. См. [docs/ui.md](docs/ui.md) и [docs/cards.md](docs/cards.md).
+
+### Electron desktop
+
+Нативная оболочка поверх того же Go/Python backend запускается через `npm --prefix desktop start` (после `npm --prefix desktop ci`). Она использует sandboxed BrowserWindow, только loopback backend и не раскрывает Node/FS/shell API. AppImage для Omarchy собирается через `npm --prefix desktop run build:appimage`; артефакт создаётся в `desktop/dist/`. Подробности — `desktop/README.md`.
 
 ### Windows installer
 
@@ -29,7 +33,7 @@ python tools/build_portable.py --target windows-amd64
 python tools/build_portable.py --target linux-amd64 --no-node-modules
 ```
 
-Готовые архивы создаются в `dist/`. На другой ОС выполните `npm ci --prefix sidecar`, если platform-matching зависимости не включены. В пакет не входят cases, samples, quarantine, логи, tokens и `config/remnux.local.json`. Подробности будут в `PORTABLE.md` внутри архива. Для PDF на Linux используются DejaVu/Liberation Sans либо `MALRE_FONT_REGULAR`/`MALRE_FONT_BOLD`.
+Готовые архивы создаются в `dist/`. На другой ОС выполните `npm ci --prefix sidecar`, если platform-matching зависимости не включены. В пакет не входят cases, samples, quarantine, логи, tokens и `config/remnux.local.json`. Подробности будут в `PORTABLE.md` внутри архива. Для PDF на Linux используются DejaVu/Liberation Sans либо `MARLEN_FONT_REGULAR`/`MARLEN_FONT_BOLD`.
 
 CLI из корня папки:
 
@@ -129,7 +133,7 @@ python harness.py run-tool CASE-001 <sha256> yara --rules ".\yara\rules.yar"
 
 ## REMnux и REA
 
-REMnux backend управляет VirtualBox VM либо QEMU/KVM VM через libvirt (`vm_backend=libvirt`), ожидает SSH, закрепляет host key и передаёт файлы по SFTP. По умолчанию используется VirtualBox VM `remnux-noble-amd64-virtualbox` и SSH `127.0.0.1:2222`; параметры QEMU/libvirt задаются явно в локальном конфиге. Пароль находится только в Git-ignored `config/remnux.local.json` либо в `MALRE_REMNUX_PASSWORD`.
+REMnux backend управляет VirtualBox VM либо QEMU/KVM VM через libvirt (`vm_backend=libvirt`), ожидает SSH, закрепляет host key и передаёт файлы по SFTP. По умолчанию используется VirtualBox VM `remnux-noble-amd64-virtualbox` и SSH `127.0.0.1:2222`; параметры QEMU/libvirt задаются явно в локальном конфиге. Пароль находится только в Git-ignored `config/remnux.local.json` либо в `MARLEN_REMNUX_PASSWORD`.
 
 ```powershell
 python harness.py remnux-check
@@ -139,7 +143,7 @@ python harness.py dynamic-remnux CASE-001 <sha256> --execute-in-remnux --runtime
 
 - **ELF:** native Linux execution под `malre-sandbox`, `no_new_privs`, scrubbed environment, `timeout`, `strace`, `tcpdump`.
 - **MZ/PE:** Windows **эмуляция Speakeasy**, JSON API report и dropped files; это не native Windows и не полное покрытие ОС.
-- Перед запуском применяется iptables chain `MALRE_OUTPUT`: loopback и established SSH разрешены, новые исходящие соединения sandbox user блокируются. SSH исключён из PCAP.
+- Перед запуском применяется iptables chain `MARLEN_OUTPUT`: loopback и established SSH разрешены, новые исходящие соединения sandbox user блокируются. SSH исключён из PCAP.
 - Evidence проверяется по SHA-256 после скачивания; затем удалённый run-каталог удаляется, а карточка обновляется автоматически.
 
 Настройка, ограничения и recovery — [docs/remnux.md](docs/remnux.md) и [docs/dynamic-analysis.md](docs/dynamic-analysis.md). REA применим для более глубокого статического анализа и сохранённых captures; см. [docs/rea.md](docs/rea.md). Наличие строки, импорта или сигнатуры — статический артефакт, а не доказательство исполненного поведения.
@@ -162,6 +166,8 @@ python harness.py dynamic-remnux CASE-001 <sha256> --execute-in-remnux --runtime
 ```powershell
 python -m unittest discover -s tests -v
 ```
+
+Pull Request CI дополнительно запускает Python 3.10–3.13 на Ubuntu/Windows, Go 1.25, Node.js 22, Ruff, CodeQL, Gitleaks и Trivy. Локальные команды и список required checks описаны в [docs/devops.md](docs/devops.md).
 
 ## Безопасность данных
 

@@ -404,48 +404,49 @@ function groupAIEvents(events) {
   const groups = [];
   const tools = new Map();
   const permissions = new Map();
-  let reasoning = null;
-  let answer = null;
+  const reasoningContexts = new Map();
+  const answerContexts = new Map();
+  const eventContextKey = (data) => `${data.sessionID || data.session_id || data.session?.id || "default"}:${data.assistantMessageID || "assistant"}:${data.ordinal || 0}`;
   for (const event of events) {
     const type = event.type || "event";
     const data = event.data || {};
     if (type === "session.user") {
       groups.push({kind:"user", text:event.text || ""});
-      reasoning = null;
-      answer = null;
       continue;
     }
     if (type === "session.reasoning.started") {
-      reasoning = null;
-      answer = null;
       continue;
     }
     if (type === "session.reasoning.delta") {
-      if (!reasoning) { reasoning = {kind:"reasoning", text:"", active:true}; groups.push(reasoning); }
+      const key = eventContextKey(data);
+      let reasoning = reasoningContexts.get(key);
+      if (!reasoning) { reasoning = {kind:"reasoning", text:"", active:true}; reasoningContexts.set(key, reasoning); groups.push(reasoning); }
       reasoning.text += event.text || data.delta || "";
-      answer = null;
       continue;
     }
     if (type === "session.reasoning.ended") {
-      if (!reasoning && data.text) { reasoning = {kind:"reasoning", text:data.text, active:false}; groups.push(reasoning); }
+      const key = eventContextKey(data);
+      let reasoning = reasoningContexts.get(key);
+      if (!reasoning && data.text) { reasoning = {kind:"reasoning", text:data.text, active:false}; reasoningContexts.set(key, reasoning); groups.push(reasoning); }
       if (reasoning && data.text) reasoning.text = data.text;
       if (reasoning) reasoning.active = false;
-      reasoning = null;
       continue;
     }
     if (type === "session.text.started") {
-      answer = null;
       continue;
     }
     if (type === "session.text.delta") {
-      if (!answer) { answer = {kind:"answer", text:""}; groups.push(answer); }
+      const key = eventContextKey(data);
+      let answer = answerContexts.get(key);
+      if (!answer) { answer = {kind:"answer", text:""}; answerContexts.set(key, answer); groups.push(answer); }
       answer.text += event.text || data.delta || "";
       continue;
     }
     if (type === "session.text.ended") {
-      if (!answer) { answer = {kind:"answer", text:data.text || event.text || ""}; groups.push(answer); }
+      const key = eventContextKey(data);
+      let answer = answerContexts.get(key);
+      if (!answer) { answer = {kind:"answer", text:data.text || event.text || ""}; answerContexts.set(key, answer); groups.push(answer); }
       if (data.text || event.text) answer.text = data.text || event.text;
-      answer = null;
       continue;
     }
     if (type === "permission.asked") {
@@ -695,6 +696,10 @@ function renderAIGroup(group, index, keyPrefix = "live", jobID = "") {
   if (group.kind === "dynamic-action") {
     return `<div class="ai-dynamic-action"><div><strong>Можно перейти к динамическому анализу</strong><p>Модель подготовила действие, но ничего не запускала. Файл будет передан только в REMnux после вашего отдельного подтверждения.</p></div><button class="button primary" type="button" data-dynamic="${escapeHtml(group.sha256)}" data-dynamic-case="${escapeHtml(group.caseID)}">Динамический анализ</button></div>`;
   }
+  if (group.kind === "analysis-result") {
+    const result = group.result || {};
+    return `<div class="ai-report-ready ai-analysis-result"><div><strong>Итог анализа: ${escapeHtml(result.verdict || "unknown")} · ${escapeHtml(result.confidence || "low")}</strong><p>${escapeHtml(result.reason || "AI-анализ завершён.")}</p></div></div>`;
+  }
   if (group.kind === "report") {
     if (group.status === "running") {
       return `<div class="ai-report-status running"><span class="thinking-icon active">◌</span><strong>${escapeHtml(group.text || "Собираю отчёт…")}</strong></div>`;
@@ -737,8 +742,11 @@ function renderAIChatGroups(groups, job) {
     if (group.kind === "answer" || group.kind === "report" || group.kind === "dynamic-result") responseStarted = true;
     (responseStarted ? after : before).push(html);
   });
+  if (job.state === "completed" && job.result?.stage === "report" && !groups.some((group) => group.kind === "report")) {
+    after.push(renderAIGroup({kind:"analysis-result", result:job.result}, groups.length, `chat-${job.id}`, job.id));
+  }
   const detailMarkup = details.length ? `<details class="ai-work-details" data-ai-detail="chat-${escapeHtml(job.id)}-work" data-ai-active="${running ? "true" : "false"}" ${running ? "open" : ""}><summary><span class="thinking-icon ${running ? "active" : ""}">${running ? "◌" : "⚙"}</span><span>${running ? "Модель работает…" : "Детали работы"}</span></summary><div class="ai-work-content">${details.join("")}</div></details>` : "";
-  return [...before, detailMarkup, ...after].join("");
+  return [...before, ...after, detailMarkup].join("");
 }
 
 function chatIsNearBottom() {
@@ -1064,7 +1072,7 @@ function renderRemnux() {
           <div class="runtime-item"><strong>PE</strong><p>Эмуляция Windows API. Не заменяет настоящую Windows.</p></div>
           <div class="runtime-item"><strong>Другое</strong><p>Не запускается. Доступен только статический анализ.</p></div>
         </div></div>
-        <div class="panel top-gap"><div class="panel-header"><div><h3>Точка восстановления</h3></div></div><div class="notice">MALRE prepared 2026-12-03<br>Снимок VM не восстанавливается автоматически.</div></div>
+        <div class="panel top-gap"><div class="panel-header"><div><h3>Точка восстановления</h3></div></div><div class="notice">MARLEN prepared 2026-12-03<br>Снимок VM не восстанавливается автоматически.</div></div>
       </aside></div>
     </details>`;
 }
