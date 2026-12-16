@@ -7,6 +7,6 @@
     "test": "node --test *.test.mjs"
   },
   "dependencies": {
-    "@opencode/client": "2.4.4"
+    "@opencode/client": "2.5.1"
   }
 }
