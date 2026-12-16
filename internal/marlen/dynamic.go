@@ -92,7 +92,7 @@ func (l *Legacy) runPythonDynamic(ctx context.Context, caseID, sha, runtime stri
 		return result, fmt.Errorf("python dynamic-remnux: %w\n%s", waitErr, message)
 	}
 	if result == nil {
-		return nil, fmt.Errorf("dynamic-remnux завершился без result: %s", strings.TrimSpace(stderr.String()))
+		return nil, fmt.Errorf("dynamic-remnux exited without a result: %s", strings.TrimSpace(stderr.String()))
 	}
 	return result, nil
 }

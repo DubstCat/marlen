@@ -1,44 +1,44 @@
 # Windows installer
 
-`MARLENSetup.exe` устанавливает MARLEN как обычную per-user программу в `%LOCALAPPDATA%\Programs\MARLEN` и создаёт ярлыки в Start Menu и, опционально, на рабочем столе. Права администратора и системные Python/Node не требуются. Обновление выполняется поверх той же версии каталога; workspace пользователя не удаляется при обновлении или удалении.
+`MARLENSetup.exe` installs MARLEN as a standard per-user program in `%LOCALAPPDATA%\Programs\MARLEN` and creates shortcuts in the Start Menu and, optionally, on the desktop. Administrator privileges and system-wide Python/Node are not required. Updates are installed over the existing directory; the user's workspace is not deleted during an update or uninstallation.
 
-## Что включено
+## Included components
 
-- Go `marlen.exe`, `harness.py`, templates и текущая статика UI;
-- CPython 3.13.9 с `pe`, `remnux`, `report`, `docx` dependencies;
-- Node.js 22.24.0 и `sidecar/node_modules`;
-- OpenCode CLI 1.19.6 и `@opencode/plugin` 2.4.4;
-- launcher с путями к bundled runtimes и `runtime-provenance.json`.
+- Go `marlen.exe`, `harness.py`, templates, and current UI static assets;
+- CPython 3.13.9 with `pe`, `remnux`, `report`, and `docx` dependencies;
+- Node.js 22.24.0 and `sidecar/node_modules`;
+- OpenCode CLI 1.19.6 and `@opencode/plugin` 2.4.4;
+- Launcher with paths to bundled runtimes and `runtime-provenance.json`.
 
-Секреты, cases, samples, logs, quarantine, `remnux.local.json`, `virustotal.local.json`, `attribution.local.json`, host keys и preflight не включаются. Python/Node/OpenCode скачиваются только на этапе CI build и проверяются по SHA-256. Пользователю не нужно выполнять dependency bootstrap.
+Secrets, cases, samples, logs, quarantine, `remnux.local.json`, `virustotal.local.json`, `attribution.local.json`, host keys, and preflight are not included. Python/Node/OpenCode are downloaded only during the CI build and verified against SHA-256. Users do not need to perform a dependency bootstrap.
 
-## Установка и первый запуск
+## Installation and first launch
 
-1. Скачайте `MARLENSetup.exe` из GitHub Actions artifact `marlen-windows-installer` и проверьте `MARLENSetup.sha256`.
-2. Запустите installer. Подпись Authenticode пока не настроена, поэтому Windows SmartScreen может показать предупреждение — проверяйте hash и источник.
-3. Ярлык запускает `Launch-Marlen.ps1` с `-ExecutionPolicy Bypass` только для этого файла, без смены системной политики.
-4. При первом запуске выберите **светлую или тёмную тему**, рабочую папку и при необходимости REMnux password. Тема переключается позже кнопкой **«Тема»** в левом меню.
-5. Workspace по умолчанию — `Documents\MARLEN`, UI preferences — `%LOCALAPPDATA%\MARLEN\config`. Каталог приложения не требует записи.
+1. Download `MARLENSetup.exe` from the GitHub Actions artifact `marlen-windows-installer` and verify `MARLENSetup.sha256`.
+2. Run the installer. Authenticode signing is not yet configured, so Windows SmartScreen may display a warning—verify the hash and source.
+3. The shortcut launches `Launch-Marlen.ps1` with `-ExecutionPolicy Bypass` only for this file, without changing the system policy.
+4. On first launch, select a **light or dark theme**, a working folder, and, if necessary, a REMnux password. The theme can be changed later with the **“Theme”** button in the left menu.
+5. The default workspace is `Documents\MARLEN`, and UI preferences are in `%LOCALAPPDATA%\MARLEN\config`. The application directory does not require write access.
 
-Тихая установка: `MARLENSetup.exe /VERYSILENT /NORESTART`. Удаление выполняется через Apps & Features или `unins000.exe`; пользовательские кейсы не удаляются.
+Silent installation: `MARLENSetup.exe /VERYSILENT /NORESTART`. Uninstallation is performed through Apps & Features or `unins000.exe`; user cases are not deleted.
 
-## REMnux и провайдеры
+## REMnux and providers
 
-VirtualBox, REMnux OVA и provider credentials не входят в installer из-за размера и правил безопасности. Мастер может **подготовить уже существующую VM**, но сам не скачивает и не импортирует её. Сначала:
+VirtualBox, the REMnux OVA, and provider credentials are not included in the installer because of size and security requirements. The wizard can **prepare an existing VM**, but does not download or import it. First:
 
-1. Установите VirtualBox и официальную REMnux VM `remnux-noble-amd64-virtualbox`.
-2. Настройте `127.0.0.1:2222 -> guest:22`, без shared folders, clipboard и drag-and-drop.
-3. В мастере введите локальный SSH password и выберите **«Сохранить и подготовить REMnux»** или пропустите этот шаг и выполните «Песочница → Подготовить» позже.
+1. Install VirtualBox and the official REMnux VM `remnux-noble-amd64-virtualbox`.
+2. Configure `127.0.0.1:2222 -> guest:22`, without shared folders, clipboard, or drag-and-drop.
+3. In the wizard, enter the local SSH password and select **“Save and prepare REMnux”**, or skip this step and select “Sandbox → Prepare” later.
 
-Prepare изменяет firewall/persistent lockdown в VM и выполняется только по явному действию. Он не создаёт VM, snapshot или гарантирует изоляцию. См. `docs/remnux.md`.
+Prepare changes the firewall/persistent lockdown in the VM and runs only after an explicit action. It does not create a VM or snapshot, or guarantee isolation. See `docs/remnux.md`.
 
-OpenCode/provider model configuration выполняется отдельно; автоматических fallback модели нет. VirusTotal API key можно сохранить прямо в VT-карточке чата в Git-ignored `config/virustotal.local.json` рабочей папки.
+OpenCode/provider model configuration is performed separately; there is no automatic model fallback. The VirusTotal API key can be saved directly in the chat's VT card in the Git-ignored `config/virustotal.local.json` in the working folder.
 
 ## CI
 
-`.github/workflows/windows-installer.yml` запускается вручную и по тегам `v*`. Сборка выполняет Python/Go/Node tests, создаёт portable bundle, скачивает runtimes по pinned SHA-256, компилирует Inno Setup, выполняет silent install и smoke test: импорт Python packages, Node/OpenCode versions, authenticated HTTP, theme save и отсутствие секретов в install tree. REMnux prepare и реальные образцы в CI не запускаются.
+`.github/workflows/windows-installer.yml` runs manually and on `v*` tags. The build runs Python/Go/Node tests, creates a portable bundle, downloads runtimes pinned by SHA-256, compiles Inno Setup, performs a silent install and smoke test: Python package imports, Node/OpenCode versions, authenticated HTTP, theme saving, and absence of secrets in the install tree. REMnux preparation and real samples are not run in CI.
 
-Локальный аналог:
+Local equivalent:
 
 ```powershell
 python tools/build_portable.py --target windows-amd64

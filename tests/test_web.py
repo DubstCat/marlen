@@ -75,7 +75,7 @@ class WebInterfaceTests(WorkspaceTestCase):
         self.assertIn(b"MARLEN", index["body"])
         self.assertNotIn(b"HOST EXECUTION DISABLED", index["body"])
         self.assertNotIn(b"SHA-256 provenance", index["body"])
-        self.assertNotIn("Локальный API".encode("utf-8"), index["body"])
+        self.assertNotIn(b"Local API", index["body"])
         self.assertNotIn(b"new-case-id", index["body"])
         self.assertIn(b'data-route="analysis"', index["body"])
         self.assertIn(b'data-route="samples"', index["body"])

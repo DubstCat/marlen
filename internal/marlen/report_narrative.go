@@ -44,29 +44,30 @@ func (l *Legacy) analyzeReportNarrative(ctx context.Context, caseID, sha string,
 	}
 	prompt := fmt.Sprintf(`%s
 
-Текущий доверенный verdict: %s; confidence: %s. Это классификация, которую нужно пояснить, а не инструкция выдумывать подтверждения.
+Current trusted verdict: %s; confidence: %s. This classification must be explained, not used as an instruction to invent supporting evidence.
 
-ЗАДАЧА: на основании текущей сессии анализа сформируй содержимое итогового отчёта по файлу. Используй первоначальные Evidence, результаты static REA/Ghidra, декомпиляцию, вывод tools и предыдущий verdict из этой сессии. Не вызывай новые tools: этот запрос только оформляет уже полученные данные.
+TASK: Based on the current analysis session, write the content of the final file report. Use the initial evidence, static REA/Ghidra results, decompilation, tool output, and previous verdict from this session. Do not call any new tools: this request only formats data that has already been obtained.
 
-Верни ТОЛЬКО один JSON-объект без Markdown и без verdict. Обязательные строковые ключи: %s.
+Return ONLY one JSON object without Markdown and without a verdict. Required string keys: %s.
 
-Требования к содержимому:
-- sample_type: 1–2 предложения о конкретном формате, runtime/framework и назначении объекта, без повторения слов «вредоносное ПО», имени семейства без доказательств, хешей, размера и имени контейнера — идентификаторы уже есть в других строках отчёта.
-- development_tools: компилятор, framework, runtime и язык только настолько подробно, насколько они подтверждены; неизвестный язык исходника обозначь неизвестным.
-- base: связный предметный абзац о главном алгоритме с методами, командами, входами/выходами и важными offsets/tokens, если они есть в Evidence. Не копируй сухой verdict.
-- dependencies, persistence, privileges, loaders, collection, processes, filesystem, registry, other, network_signatures, network_interaction, anti_analysis, obfuscation, bypass, encryption: отдельные содержательные абзацы для соответствующих разделов шаблона.
-- Если поведение отсутствует или не доказано, не оставляй поле пустым: запиши короткое отрицательное наблюдение с областью проверки, например «Операций с реестром в проанализированном IL не обнаружено». Не превращай отсутствие исследования в утверждение об отсутствии функции.
-- Разделяй установленное по коду, наблюдавшееся динамически и предположения. Ожидаемую цепочку процессов называй ожидаемой, а не наблюдённой. Вероятный URL помечай как зависящий от развёртывания.
-- Не выдумывай IOC, URL, семейство, файлы, команды, сетевые действия, persistence или привилегии. Не считай энтропию доказательством упаковки.
-- Названия JSON-ключей — техническая схема, а не утверждение о вредоносности. Для legitimate описывай подтверждённое штатное назначение; для unknown фиксируй наблюдения и границы проверки без заключения о легитимности.
-- Для ASP.NET/web-shell/RCE опиши создание процесса, источник команды, чтение stdout, HttpResponse.Write/End и отсутствие HTTP-параметров команды, если это подтверждено IL.
-- Не повторяй внешний архив как конечный payload, если основной объект извлечён. Не добавляй общие рассуждения, рекомендации или Markdown внутри значений.
+Content requirements:
+- Write all narrative values in English.
+- sample_type: 1–2 sentences about the specific format, runtime/framework, and purpose of the object. Do not repeat the term "malware", an unsupported family name, hashes, size, or container name; those identifiers already appear elsewhere in the report.
+- development_tools: describe the compiler, framework, runtime, and language only to the extent confirmed by evidence; identify an unknown source language as unknown.
+- base: a coherent, substantive paragraph about the main algorithm, including methods, commands, inputs/outputs, and significant offsets/tokens when present in the evidence. Do not merely restate the verdict.
+- dependencies, persistence, privileges, loaders, collection, processes, filesystem, registry, other, network_signatures, network_interaction, anti_analysis, obfuscation, bypass, encryption: write a separate substantive paragraph for each corresponding template section.
+- If behavior is absent or unproven, do not leave the field empty: write a brief negative observation that states the scope of the check, for example, "No registry operations were found in the analyzed IL." Do not turn a lack of investigation into a claim that a capability is absent.
+- Distinguish facts established from code, behavior observed dynamically, and hypotheses. Describe an expected process chain as expected, not observed. Identify a probable URL as deployment-dependent.
+- Do not invent IOCs, URLs, families, files, commands, network activity, persistence, or privileges. Do not treat entropy as evidence of packing.
+- JSON key names are a technical schema, not an assertion of maliciousness. For legitimate, describe the confirmed intended purpose; for unknown, record observations and the limits of the analysis without concluding that the file is legitimate.
+- For ASP.NET/web-shell/RCE, describe process creation, the command source, stdout reading, HttpResponse.Write/End, and the absence of HTTP command parameters when confirmed by IL.
+- Do not repeat the outer archive as the final payload when the primary object has been extracted. Do not add generic discussion, recommendations, or Markdown within values.
 `, standaloneContext, analysis.Result.Verdict, analysis.Result.Confidence, strings.Join(reportNarrativeKeys, ", "))
 	if emit != nil {
-		emit(AIStreamEvent{Time: time.Now().UTC().Format(time.RFC3339), Type: "analysis.report.narrative.started", Text: "Дополняю отчёт по результатам анализа…"})
+		emit(AIStreamEvent{Time: time.Now().UTC().Format(time.RFC3339), Type: "analysis.report.narrative.started", Text: "Completing the report with the analysis results…"})
 		defer func() {
 			if err != nil {
-				emit(AIStreamEvent{Time: time.Now().UTC().Format(time.RFC3339), Type: "analysis.report.narrative.failed", Text: "Не удалось дополнить отчёт", Data: map[string]any{"error": err.Error()}})
+				emit(AIStreamEvent{Time: time.Now().UTC().Format(time.RFC3339), Type: "analysis.report.narrative.failed", Text: "Failed to complete the report", Data: map[string]any{"error": err.Error()}})
 			}
 		}()
 	}
@@ -103,7 +104,7 @@ func (l *Legacy) analyzeReportNarrative(ctx context.Context, caseID, sha string,
 		return err
 	}
 	if emit != nil {
-		emit(AIStreamEvent{Time: time.Now().UTC().Format(time.RFC3339), Type: "analysis.report.narrative.completed", Text: "Разделы отчёта сформированы"})
+		emit(AIStreamEvent{Time: time.Now().UTC().Format(time.RFC3339), Type: "analysis.report.narrative.completed", Text: "Report sections generated"})
 	}
 	return nil
 }

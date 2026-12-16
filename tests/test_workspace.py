@@ -102,7 +102,7 @@ class WorkspaceTests(WorkspaceTestCase):
         self.assertTrue(path.is_file())
         self.assertEqual(metadata["sample_count"], 1)
         self.assertEqual(manual.read_text(encoding="utf-8"), "MANUAL ANALYST CONTENT\n")
-        self.assertIn("Автоматическая сводка", path.read_text(encoding="utf-8"))
+        self.assertIn("Automatic Summary", path.read_text(encoding="utf-8"))
 
     def test_set_status_is_logged(self):
         case_dir = self.create_case()

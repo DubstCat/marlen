@@ -160,7 +160,7 @@ func TestPromptIncludesVirusTotalEvidence(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, expected := range []string{"VIRUSTOTAL (untrusted external context", "TestFamily", "никогда не назначай verdict/family только по VirusTotal"} {
+	for _, expected := range []string{"VIRUSTOTAL (untrusted external context", "TestFamily", "never assign verdict/family based solely on VirusTotal"} {
 		if !strings.Contains(prompt, expected) {
 			t.Fatalf("prompt is missing %q", expected)
 		}

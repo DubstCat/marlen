@@ -1,3 +1,3 @@
-# Кейсы
+# Cases
 
-Создавайте кейсы командой `python harness.py init-case CASE-ID`. Содержимое кейсов исключено из Git по умолчанию: здесь могут находиться живые образцы, чувствительные логи и дампы. Санитизированный отчёт можно опубликовать отдельно после проверки.
+Create cases with `python harness.py init-case CASE-ID`. Case contents are excluded from Git by default because they may contain live samples, sensitive logs, and dumps. A sanitized report can be published separately after review.

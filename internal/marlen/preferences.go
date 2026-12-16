@@ -29,7 +29,7 @@ func loadUIPreferences(appRoot string) UIPreferences {
 
 func saveUIPreferences(appRoot string, preferences UIPreferences) error {
 	if preferences.Theme != "dark" && preferences.Theme != "light" {
-		return errors.New("theme должен быть light или dark")
+		return errors.New("theme must be light or dark")
 	}
 	return writeJSONAtomic(marlenConfigPath(appRoot, "ui.local.json"), preferences)
 }
@@ -40,7 +40,7 @@ func saveRemnuxPassword(root string, password string) error {
 	data, err := os.ReadFile(path)
 	if err == nil {
 		if err := json.Unmarshal(data, &local); err != nil {
-			return errors.New("не удалось прочитать config/remnux.local.json")
+			return errors.New("failed to read config/remnux.local.json")
 		}
 	} else if !os.IsNotExist(err) {
 		return err
@@ -82,7 +82,7 @@ func (s *Server) uiPreferences(writer http.ResponseWriter, request *http.Request
 	preferences.SetupComplete = preferences.SetupComplete || payload.SetupComplete
 	if workspace := strings.TrimSpace(payload.Workspace); workspace != "" && workspace != s.legacy.Root {
 		if s.jobs.ActiveCount("") > 0 {
-			return &APIError{Status: 409, Message: "Дождитесь завершения активных задач перед сменой workspace"}
+			return &APIError{Status: 409, Message: "Wait for all active tasks to finish before changing the workspace"}
 		}
 		switched, err := NewLegacy(s.legacy.AppRoot, workspace)
 		if err != nil {

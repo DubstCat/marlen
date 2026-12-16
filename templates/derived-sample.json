@@ -9,5 +9,5 @@
   "tool_and_version": "",
   "command": [],
   "notes": "",
-  "limitations": "Производный артефакт не заменяет исходный образец."
+  "limitations": "A derived artifact does not replace the original sample."
 }

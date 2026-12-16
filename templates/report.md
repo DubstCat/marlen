@@ -1,90 +1,90 @@
-# Отчёт по кейсу {{CASE_ID}}
+# Case Report {{CASE_ID}}
 
-## 1. Карточка
+## 1. Overview
 
-- **Название:** {{TITLE}}
-- **Аналитик:** {{ANALYST}}
-- **Создан (UTC):** {{CREATED_UTC}}
-- **Статус:** открыт
-- **Цель и область анализа:** _заполнить_
-- **Ограничения:** _VM, время, недоступные компоненты, неполный код/трафик_
+- **Title:** {{TITLE}}
+- **Analyst:** {{ANALYST}}
+- **Created (UTC):** {{CREATED_UTC}}
+- **Status:** open
+- **Purpose and scope of analysis:** _complete_
+- **Limitations:** _VM, time, unavailable components, incomplete code/traffic_
 
-## 2. Executive summary
+## 2. Executive Summary
 
-_Кратко: что исследовано, подтверждённые выводы, уровень уверенности и практические рекомендации. Не выдавать предположение за факт._
+_In brief: what was investigated, confirmed findings, confidence level, and practical recommendations. Do not present assumptions as facts._
 
-## 3. Идентификация образцов
+## 3. Sample Identification
 
-| SHA-256 | Исходное имя | Размер | Тип | Происхождение |
+| SHA-256 | Original name | Size | Type | Provenance |
 |---|---|---:|---|---|
-| _заполнить_ | | | | |
+| _complete_ | | | | |
 
-## 4. Методика и среда
+## 4. Methodology and Environment
 
-- Статические инструменты и точные версии:
-- Динамическая VM / snapshot / ОС:
-- Сетевая конфигурация:
-- Даты и продолжительность наблюдений:
-- Неохваченные сценарии:
+- Static tools and exact versions:
+- Dynamic VM / snapshot / OS:
+- Network configuration:
+- Observation dates and duration:
+- Scenarios not covered:
 
-## 5. Результаты статического анализа
+## 5. Static Analysis Results
 
-### 5.1 Формат, упаковка и защитные механизмы
+### 5.1 Format, Packing, and Protective Mechanisms
 
-_Наблюдения + evidence. Высокая энтропия сама по себе не доказывает упаковку._
+_Observations + evidence. High entropy alone does not prove packing._
 
-### 5.2 Импорты, ресурсы, строки и конфигурация
+### 5.2 Imports, Resources, Strings, and Configuration
 
-_Различать присутствие артефакта и его использование кодом._
+_Distinguish between the presence of an artifact and its use by the code._
 
-### 5.3 Ключевые функции и алгоритмы
+### 5.3 Key Functions and Algorithms
 
-_Адреса/функции, псевдокод или файлы Evidence, границы декомпиляции._
+_Addresses/functions, pseudocode or Evidence files, and decompilation limitations._
 
-## 6. Результаты динамического анализа
+## 6. Dynamic Analysis Results
 
-| Время (UTC) | SHA-256 | Наблюдение | Источник/evidence | Уверенность |
+| Time (UTC) | SHA-256 | Observation | Source/evidence | Confidence |
 |---|---|---|---|---|
 | | | | | |
 
-_Если динамический анализ не выполнялся, явно указать это; не переносить сюда статические предположения._
+_If dynamic analysis was not performed, state this explicitly; do not include static assumptions here._
 
-## 7. Сетевая активность
+## 7. Network Activity
 
-_Только фактически наблюдавшийся трафик либо статические сетевые строки с отдельной пометкой. Не выполнять атрибуцию по одному IP/домену._
+_Include only actually observed traffic or static network strings with a separate label. Do not attribute activity based on a single IP/domain._
 
-## 8. Персистентность, выполнение и воздействие
+## 8. Persistence, Execution, and Impact
 
-_Процессы, файлы, реестр, службы, задачи, учётные записи, изменения данных — с доказательствами._
+_Processes, files, registry, services, tasks, accounts, and data changes—with supporting evidence._
 
-## 9. IOC
+## 9. IOCs
 
-_Перенести сюда только проверенные записи из `iocs/iocs.csv`. Автоматические кандидаты остаются в `artifacts/static`._
+_Copy only verified records from `iocs/iocs.csv` here. Automatic candidates remain in `artifacts/static`._
 
-| Тип | Значение (defanged) | Контекст | Наблюдение/артефакт | Уверенность |
+| Type | Value (defanged) | Context | Observation/artifact | Confidence |
 |---|---|---|---|---|
 | | | | | |
 
-## 10. ATT&CK mapping
+## 10. ATT&CK Mapping
 
-| Тактика | Техника | Обоснование | Evidence | Уверенность |
+| Tactic | Technique | Rationale | Evidence | Confidence |
 |---|---|---|---|---|
 | | | | | |
 
-## 11. YARA / детекты
+## 11. YARA / Detections
 
-_Правила должны быть проверены на положительных и отрицательных наборах. Сходство с семейством не равно подтверждённой атрибуции._
+_Rules must be tested against positive and negative sets. Similarity to a family does not constitute confirmed attribution._
 
-## 12. Выводы и рекомендации
+## 12. Conclusions and Recommendations
 
-_Приоритизированные действия по обнаружению, сдерживанию и дополнительному исследованию._
+_Prioritized actions for detection, containment, and further investigation._
 
-## 13. Evidence index
+## 13. Evidence Index
 
-| ID | SHA-256 | Путь | Описание | Ограничения |
+| ID | SHA-256 | Path | Description | Limitations |
 |---|---|---|---|---|
 | | | | | |
 
-## 14. Нерешённые вопросы
+## 14. Open Questions
 
-- [ ] _вопрос, какое evidence нужно, следующий шаг_
+- [ ] _question, required evidence, next step_

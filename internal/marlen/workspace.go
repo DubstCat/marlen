@@ -43,7 +43,7 @@ func (m *CaseManifest) sample(sha string) (*Sample, error) {
 			return &m.Samples[index], nil
 		}
 	}
-	return nil, fmt.Errorf("образец не зарегистрирован: %s", sha)
+	return nil, fmt.Errorf("sample is not registered: %s", sha)
 }
 
 func validCaseID(value string) bool {
@@ -89,27 +89,27 @@ func (l *Legacy) deleteCase(caseID, confirmation string) (string, error) {
 		return "", errors.New("invalid case id")
 	}
 	if confirmation != caseID {
-		return "", errors.New("подтверждение не совпадает с ID анализа")
+		return "", errors.New("confirmation does not match the analysis ID")
 	}
 	manifest, err := l.loadCase(caseID)
 	if err != nil {
 		return "", err
 	}
 	if manifest.CaseID != caseID {
-		return "", errors.New("case_id в манифесте не совпадает с удаляемым анализом")
+		return "", errors.New("case_id in the manifest does not match the analysis being deleted")
 	}
 	casesRoot := filepath.Join(l.Root, "cases")
 	caseDir := filepath.Join(casesRoot, caseID)
 	relative, err := filepath.Rel(casesRoot, caseDir)
 	if err != nil || relative != caseID {
-		return "", errors.New("небезопасный путь удаления анализа")
+		return "", errors.New("unsafe analysis deletion path")
 	}
 	info, err := os.Lstat(caseDir)
 	if err != nil {
 		return "", err
 	}
 	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
-		return "", errors.New("удаление возможно только для обычного каталога кейса")
+		return "", errors.New("deletion is allowed only for a regular case directory")
 	}
 	trashRoot := filepath.Join(l.Root, "quarantine", "deleted-cases")
 	if err := os.MkdirAll(trashRoot, 0o700); err != nil {
@@ -117,7 +117,7 @@ func (l *Legacy) deleteCase(caseID, confirmation string) (string, error) {
 	}
 	destination := filepath.Join(trashRoot, caseID+"-"+randomID())
 	if _, err := os.Lstat(destination); err == nil {
-		return "", errors.New("корзина уже содержит такой объект; повторите операцию")
+		return "", errors.New("the trash already contains this object; retry the operation")
 	} else if !os.IsNotExist(err) {
 		return "", err
 	}

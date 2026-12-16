@@ -1,23 +1,23 @@
-# DevOps и CI
+# DevOps and CI
 
 ## Pull Request CI
 
-`.github/workflows/ci.yml` запускается на каждый `push` и `pull_request`. Устаревшие запуски для той же ветки или PR отменяются через `concurrency`. Кешируются pip, Go и npm; npm-кеш учитывает `sidecar/package-lock.json` и `desktop/package-lock.json`.
+`.github/workflows/ci.yml` runs on every `push` and `pull_request`. Stale runs for the same branch or PR are canceled through `concurrency`. Pip, Go, and npm are cached; the npm cache accounts for `sidecar/package-lock.json` and `desktop/package-lock.json`.
 
-Проверки разделены на самостоятельные jobs:
+Checks are divided into independent jobs:
 
-- Python unit tests: Ubuntu и Windows, Python 3.10–3.13;
-- Python static checks: Ruff (`E4/E7/E9/F`) и `compileall`;
-- Go: `gofmt`, `go test ./...`, `go vet ./...` на Ubuntu и Windows с Go 1.25;
-- JavaScript: `node --check`, sidecar, UI и desktop tests на Ubuntu и Windows с Node.js 22;
-- Gitleaks: секреты во всей Git-истории;
-- Trivy: уязвимости зависимостей, секреты и misconfiguration в filesystem, с ошибкой на HIGH/CRITICAL.
+- Python unit tests: Ubuntu and Windows, Python 3.10–3.13;
+- Python static checks: Ruff (`E4/E7/E9/F`) and `compileall`;
+- Go: `gofmt`, `go test ./...`, `go vet ./...` on Ubuntu and Windows with Go 1.25;
+- JavaScript: `node --check`, sidecar, UI, and desktop tests on Ubuntu and Windows with Node.js 22;
+- Gitleaks: secrets throughout the Git history;
+- Trivy: dependency vulnerabilities, secrets, and filesystem misconfigurations, failing on HIGH/CRITICAL.
 
-`.github/workflows/codeql.yml` отдельно анализирует Go, Python и JavaScript/TypeScript на push, PR, вручную и еженедельно. Все Actions закреплены по commit SHA. `.github/dependabot.yml` еженедельно проверяет Go modules, оба npm-проекта, Python dependencies и GitHub Actions.
+`.github/workflows/codeql.yml` separately analyzes Go, Python, and JavaScript/TypeScript on push, PR, manual dispatch, and a weekly schedule. All Actions are pinned to commit SHAs. `.github/dependabot.yml` checks Go modules, both npm projects, Python dependencies, and GitHub Actions weekly.
 
 ## Required checks
 
-Для `main` в GitHub Rulesets/Branch protection следует включить «Require status checks to pass» и выбрать все варианты matrix jobs:
+For `main`, enable “Require status checks to pass” in GitHub Rulesets/Branch protection and select every matrix job variant:
 
 - `Python tests (3.10 … 3.13, ubuntu-latest/windows-latest)`;
 - `Go tests (ubuntu-latest/windows-latest)`;
@@ -25,11 +25,11 @@
 - `Python static checks`;
 - `Gitleaks`;
 - `Trivy filesystem scan`;
-- `Analyze (go)`, `Analyze (python)`, `Analyze (javascript-typescript)` из CodeQL.
+- `Analyze (go)`, `Analyze (python)`, `Analyze (javascript-typescript)` from CodeQL.
 
-Также рекомендуется «Require branches to be up to date before merging». Release-workflow не должен быть обязательным для PR: он запускается по тегам и вручную.
+“Require branches to be up to date before merging” is also recommended. The release workflow must not be required for PRs: it runs on tags and manually.
 
-## Локальный запуск
+## Local run
 
 ```bash
 python -m pip install -e ".[pe,remnux,report,docx,dev]"
@@ -48,8 +48,8 @@ node --test internal/marlen/static/app.test.mjs
 npm test --prefix desktop
 ```
 
-Для локального JS-only прогона можно задать `ELECTRON_SKIP_BINARY_DOWNLOAD=1` перед `npm ci --prefix desktop`.
+For a local JS-only run, set `ELECTRON_SKIP_BINARY_DOWNLOAD=1` before `npm ci --prefix desktop`.
 
-## Граница безопасности
+## Security boundary
 
-GitHub-hosted runners используют только синтетические fixtures. CI не запускает исследуемые образцы, макросы или извлечённые payload, не подключается к REMnux и не использует production-секреты. VM integration и dynamic analysis требуют отдельного изолированного disposable self-hosted runner и не входят в этот workflow.
+GitHub-hosted runners use only synthetic fixtures. CI does not execute samples under investigation, macros, or extracted payloads; connect to REMnux; or use production secrets. VM integration and dynamic analysis require a separate isolated disposable self-hosted runner and are not part of this workflow.

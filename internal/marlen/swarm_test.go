@@ -65,7 +65,7 @@ func TestAnalyzeSwarmCoordinatesWorkersAndPersistsProvenance(t *testing.T) {
 			if input["parentSessionID"] != "ses_coordinator" {
 				t.Errorf("worker parent is not coordinator: %+v", input)
 			}
-			return &sidecarResponse{Text: "Наблюдения: synthetic worker result", SessionID: "ses_worker_" + string(rune('a'+workerSessions-1)), Usage: map[string]any{"input": float64(100)}}, nil
+			return &sidecarResponse{Text: "Observations: synthetic worker result", SessionID: "ses_worker_" + string(rune('a'+workerSessions-1)), Usage: map[string]any{"input": float64(100)}}, nil
 		case sessionID == "ses_coordinator":
 			return &sidecarResponse{
 				Text:      `{"marlen_action":"update_ai_verdict","verdict":"unknown","confidence":"low","reason":"Synthetic coordinator review","limitations":[]}`,
