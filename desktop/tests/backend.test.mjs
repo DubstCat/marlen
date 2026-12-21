@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 
 const main = readFileSync(new URL("../main.cjs", import.meta.url), "utf8");
 const builder = readFileSync(new URL("../electron-builder.yml", import.meta.url), "utf8");
+const buildScript = readFileSync(new URL("../scripts/build-backend.mjs", import.meta.url), "utf8");
 
 test("desktop renderer is sandboxed and does not expose Node", () => {
   assert.match(main, /nodeIntegration: false/);
@@ -31,4 +32,10 @@ test("packaged runtime is external and sensitive workspace data is excluded", ()
   for (const excluded of ["cases", "logs", "quarantine", "config/*.local.json"]) {
     assert.ok(builder.includes(`!${excluded}`), `missing AppImage exclusion: ${excluded}`);
   }
+});
+
+test("desktop build preserves and validates the sidecar distribution", () => {
+  assert.match(buildScript, /dist\/promise\/index\.js/);
+  assert.match(buildScript, /dist\/promise\/service\.js/);
+  assert.doesNotMatch(buildScript, /ignored = new Set\(\[[^\]]*"dist"/);
 });

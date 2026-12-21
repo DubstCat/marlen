@@ -89,6 +89,8 @@ func (s *Server) handleStatic(writer http.ResponseWriter, request *http.Request)
 	case "/", "/index.html":
 	case "/app.js":
 		name, contentType = "app.js", "text/javascript; charset=utf-8"
+	case "/i18n.js":
+		name, contentType = "i18n.js", "text/javascript; charset=utf-8"
 	case "/styles.css":
 		name, contentType = "styles.css", "text/css; charset=utf-8"
 	case "/favicon.ico":

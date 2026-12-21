@@ -18,7 +18,8 @@ const runtimeEntries = [
   "harness.py", "src", "sidecar", "plugins", "templates", "tools", "yara",
   "config/harness.json", "Отчёт.docx", "Отчёт.pdf", "Карточка ВПО пустая.docx",
 ];
-const ignored = new Set([".git", "__pycache__", "dist", "cases", "logs", "quarantine"]);
+// Do not exclude directories named "dist": npm packages keep runtime code there.
+const ignored = new Set([".git", "__pycache__", "cases", "logs", "quarantine"]);
 for (const entry of runtimeEntries) {
   const source = path.join(projectRoot, entry);
   if (!existsSync(source)) throw new Error(`Missing desktop runtime entry: ${entry}`);
@@ -27,8 +28,10 @@ for (const entry of runtimeEntries) {
     filter: (sourcePath) => !ignored.has(path.basename(sourcePath)) && !sourcePath.endsWith(".pyc"),
   });
 }
-if (!existsSync(path.join(resources, "sidecar", "node_modules", "@opencode/client", "package.json"))) {
-  throw new Error("Sidecar dependencies are missing. Run npm ci --prefix sidecar first");
+for (const relative of ["package.json", "dist/promise/index.js", "dist/promise/service.js"]) {
+  if (!existsSync(path.join(resources, "sidecar", "node_modules", "@opencode/client", relative))) {
+    throw new Error(`Sidecar runtime is incomplete (${relative}); run npm ci --prefix sidecar first`);
+  }
 }
 
 if (bundlePython) {

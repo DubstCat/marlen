@@ -52,6 +52,17 @@ code { display: inline-block; padding: 2px 5px; border-radius: 4px; color: #3440
 .workspace-button span { display: block; }
 .workspace-button span:last-child { margin-top: 5px; color: var(--accent); font: 9px "Segoe UI", sans-serif; }
 .sidebar-version { color: var(--faint); font: 9px/1 var(--mono); }
+.settings-toggle { display: flex; align-items: center; gap: 9px; width: 100%; margin-bottom: 9px; padding: 8px; border: 1px solid var(--border); border-radius: 7px; color: var(--muted); background: var(--panel); cursor: pointer; text-align: left; }
+.settings-toggle:hover { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+.settings-gear { font-size: 18px; line-height: 1; }
+.settings-modal { width: min(620px, calc(100vw - 32px)); }
+.settings-list { display: grid; gap: 0; border-top: 1px solid var(--border); }
+.settings-row { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 18px 0; border-bottom: 1px solid var(--border); }
+.settings-row > div { min-width: 0; }
+.settings-row strong { display: block; margin-bottom: 4px; }
+.settings-row p { margin: 0; }
+.settings-row .button { flex: 0 0 auto; }
+.settings-value { color: var(--muted); font: 11px/1.5 var(--mono); word-break: break-all; }
 
 .main-area { min-width: 0; }
 .topbar { display: flex; align-items: center; justify-content: space-between; min-height: 96px; padding: 22px 32px; border-bottom: 1px solid var(--border); background: var(--panel); }
@@ -474,7 +485,11 @@ select { cursor: pointer; }
   .app-shell { grid-template-columns: 64px minmax(0, 1fr); }
   .sidebar { padding: 18px 8px; }
   .brand { justify-content: center; padding: 0 0 23px; }
-  .brand > div:last-child, .sidebar-footer { display: none; }
+  .brand > div:last-child { display: none; }
+  .sidebar-footer { display: block; padding: 12px 0 0; }
+  .sidebar-version { display: none; }
+  .settings-toggle { justify-content: center; margin: 0; }
+  .settings-toggle span:last-child { display: none; }
   .nav-item { justify-content: center; padding: 11px 0; font-size: 0; }
   .nav-icon { font-size: 17px; }
   .topbar { padding: 19px; }
@@ -694,7 +709,9 @@ input, select, textarea { min-height: 42px; padding: 9px 12px; border-radius: 9p
   .main-nav { display: flex; gap: 4px; margin-left: auto; }
   .nav-item { width: auto; padding: 9px 12px; font-size: 13px; }
   .nav-icon { display: none; }
-  .sidebar-footer { display: none; }
+  .sidebar-footer { display: block; margin: 0; padding: 0; border: 0; }
+  .sidebar-version, .settings-toggle span:last-child { display: none; }
+  .settings-toggle { margin: 0; }
   .topbar { padding: 18px 22px; }
   .topbar h1 { font-size: 23px; }
   .content-wrap { padding: 22px 22px 44px; }

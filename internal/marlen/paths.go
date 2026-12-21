@@ -66,6 +66,41 @@ func saveWorkspacePreference(appRoot, workspace string) error {
 	return writeJSONAtomic(marlenConfigPath(appRoot, "marlen-workspace.json"), map[string]string{"workspace": workspace})
 }
 
+func ensureWorkspaceHarnessConfig(appRoot, workspace string) error {
+	if filepath.Clean(appRoot) == filepath.Clean(workspace) {
+		return nil
+	}
+	target := filepath.Join(workspace, "config", "harness.json")
+	if _, err := os.Stat(target); err == nil {
+		return nil
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+	data, err := os.ReadFile(filepath.Join(appRoot, "config", "harness.json"))
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+		return err
+	}
+	file, err := os.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if os.IsExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if _, err := file.Write(data); err != nil {
+		file.Close()
+		os.Remove(target)
+		return err
+	}
+	return file.Close()
+}
+
 func ResolveWorkspace(explicit, compatibilityRoot, cwd string) (string, error) {
 	selected := explicit
 	if selected == "" {

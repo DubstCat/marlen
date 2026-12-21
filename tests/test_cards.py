@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import zipfile
 
 from _helpers import WorkspaceTestCase
 from malware_harness.analysis import run_triage
@@ -293,7 +294,7 @@ class SampleCardTests(WorkspaceTestCase):
         self.assertIn("Лицо, ответственное за анализ", text)
         self.assertIn("Основной объект", text)
 
-    def test_neutral_reports_append_the_same_detailed_narrative(self):
+    def test_neutral_reports_use_corporate_detailed_narrative(self):
         for verdict in ("legitimate", "unknown"):
             with self.subTest(verdict=verdict):
                 case_id = "CASE-DETAILED-" + verdict.upper()
@@ -328,14 +329,38 @@ class SampleCardTests(WorkspaceTestCase):
                 self.assertTrue(result["paths"]["pdf"].endswith("Отчёт.pdf"))
                 from docx import Document
                 document = Document(Path(result["output_dir"]) / "Отчёт.docx")
-                self.assertEqual(len(document.tables[0].rows), 5)
+                self.assertEqual(len(document.tables), 6)
+                self.assertEqual(len(document.tables[0].rows), 3)
+                header_runs = [
+                    run
+                    for row in document.tables[0].rows
+                    for cell in (row.cells[1], row.cells[2])
+                    for paragraph in cell.paragraphs
+                    for run in paragraph.runs
+                    if run.text.strip()
+                ]
+                self.assertTrue(header_runs)
+                self.assertEqual({str(run.font.color.rgb) for run in header_runs}, {"1F4E79"})
+                self.assertEqual({run.font.name for run in header_runs}, {"Times New Roman"})
+                with zipfile.ZipFile(Path(result["output_dir"]) / "Отчёт.docx") as package:
+                    self.assertIn("word/media/image1.png", package.namelist())
                 document_text = "\n".join(paragraph.text for paragraph in document.paragraphs)
                 document_text += "\n" + "\n".join(cell.text for table in document.tables[1:] for row in table.rows for cell in row.cells)
                 self.assertIn(narrative["base"], document_text)
                 self.assertIn(narrative["obfuscation"], document_text)
                 import fitz
                 pdf = fitz.open(Path(result["output_dir"]) / "Отчёт.pdf")
-                self.assertGreaterEqual(len(pdf), 2)
+                self.assertGreaterEqual(len(pdf), 1)
+                self.assertTrue(pdf[0].get_images(full=True))
+                header_spans = [
+                    span
+                    for block in pdf[0].get_text("dict")["blocks"]
+                    for line in block.get("lines", [])
+                    for span in line.get("spans", [])
+                    if any(marker in span["text"] for marker in ("Закрытое акционерное общество", "Дата:"))
+                ]
+                self.assertTrue(header_spans)
+                self.assertEqual({span["color"] for span in header_spans}, {0x1F4E79})
                 text = "\n".join(page.get_text() for page in pdf)
                 self.assertIn("Тип объекта и вердикт", text)
                 self.assertIn(narrative["base"], text)
@@ -343,6 +368,31 @@ class SampleCardTests(WorkspaceTestCase):
                 markdown = (Path(result["output_dir"]) / "Отчёт.md").read_text(encoding="utf-8")
                 self.assertIn(narrative["base"], markdown)
                 self.assertIn(narrative["encryption"], markdown)
+
+    def test_empty_obfuscation_has_no_entropy_placeholder(self):
+        case_dir = self.create_case("CASE-NO-EMPTY-ENTROPY")
+        sample, _ = self.intake_fixture("CASE-NO-EMPTY-ENTROPY")
+        static_dir = case_dir / "artifacts" / "static" / sample["sha256"]
+        static_dir.mkdir(parents=True, exist_ok=True)
+        write_json(static_dir / "report-narrative.json", {
+            "sample_type": "Текстовый fixture",
+            "base": "Предметное содержимое отчёта.",
+            "obfuscation": "",
+            "_meta": {"verdict": "legitimate"},
+        })
+        result = generate_sample_card(
+            self.workspace,
+            "CASE-NO-EMPTY-ENTROPY",
+            sample["sha256"],
+            verdict="legitimate",
+            confidence="high",
+        )
+        import fitz
+        pdf = fitz.open(Path(result["output_dir"]) / "Отчёт.pdf")
+        self.assertNotIn("Энтропия", "\n".join(page.get_text() for page in pdf))
+        from docx import Document
+        document = Document(Path(result["output_dir"]) / "Отчёт.docx")
+        self.assertNotIn("Энтропия", document.tables[5].rows[2].cells[1].text)
 
     def test_stale_narrative_verdict_is_not_applied(self):
         case_dir = self.create_case("CASE-STALE-NARRATIVE")

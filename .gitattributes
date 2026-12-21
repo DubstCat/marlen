@@ -1,8 +1,2 @@
-* text=auto
-*.py text eol=lf
-*.json text eol=lf
-*.md text eol=lf
-*.csv text eol=lf
-*.ps1 text eol=crlf
-*.pdf binary
-*.docx binary
+# gofmt uses LF on every platform, including Windows CI runners.
+*.go text eol=lf

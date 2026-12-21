@@ -4,65 +4,63 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <title>MARLEN — анализ файлов</title>
+  <title data-i18n="MARLEN — анализ файлов">MARLEN — анализ файлов</title>
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
-  <noscript>Для локальной панели MARLEN необходим JavaScript. API остаётся доступен через CLI.</noscript>
+  <noscript data-i18n="Для локальной панели MARLEN необходим JavaScript. API остаётся доступен через CLI.">Для локальной панели MARLEN необходим JavaScript. API остаётся доступен через CLI.</noscript>
   <div class="app-shell">
     <aside class="sidebar">
       <div class="brand">
         <div class="brand-mark">M</div>
-        <div><strong>MARLEN</strong><span>анализ файлов</span></div>
+        <div><strong>MARLEN</strong><span data-i18n="анализ файлов">анализ файлов</span></div>
       </div>
-      <nav class="main-nav" aria-label="Основная навигация">
-        <button class="nav-item active" data-route="analysis" data-analysis-home><span class="nav-icon">▤</span>Анализы</button>
-        <button class="nav-item" data-route="samples"><span class="nav-icon">⬡</span>Образцы</button>
-        <button class="nav-item" data-route="sandbox"><span class="nav-icon">◇</span>Песочница</button>
+      <nav class="main-nav" aria-label="Основная навигация" data-i18n-aria-label="Основная навигация">
+        <button class="nav-item active" data-route="analysis" data-analysis-home><span class="nav-icon">▤</span><span data-i18n="Анализы">Анализы</span></button>
+        <button class="nav-item" data-route="samples"><span class="nav-icon">⬡</span><span data-i18n="Образцы">Образцы</span></button>
+        <button class="nav-item" data-route="sandbox"><span class="nav-icon">◇</span><span data-i18n="Песочница">Песочница</span></button>
       </nav>
       <div class="sidebar-footer">
-        <div class="mini-label">Папка проекта</div>
-        <button class="workspace-path workspace-button" data-action="workspace" title="Сменить папку проекта"><span id="workspace-path">Загрузка…</span><span>Сменить →</span></button>
-        <button id="theme-toggle" class="workspace-button" data-action="theme" title="Переключить светлую и тёмную тему">Тема</button>
-        <div class="sidebar-version">Версия <span id="ui-version">—</span></div>
+        <button id="settings-toggle" class="settings-toggle" data-action="settings" title="Настройки приложения" aria-label="Настройки приложения" data-i18n-title="Настройки приложения" data-i18n-aria-label="Настройки приложения"><span class="settings-gear" aria-hidden="true">⚙</span><span data-i18n="Настройки">Настройки</span></button>
+        <div class="sidebar-version"><span data-i18n="Версия">Версия</span> <span id="ui-version">—</span></div>
       </div>
     </aside>
 
     <main class="main-area">
       <header class="topbar">
         <div>
-          <h1 id="page-title">Анализы</h1>
-          <p id="page-subtitle" class="page-subtitle">Загрузите файл — анализ начнётся автоматически</p>
+          <h1 id="page-title" data-i18n="Анализы">Анализы</h1>
+          <p id="page-subtitle" class="page-subtitle" data-i18n="Загрузите файл — анализ начнётся автоматически">Загрузите файл — анализ начнётся автоматически</p>
         </div>
-        <button class="icon-button" data-action="refresh" title="Обновить" aria-label="Обновить">↻</button>
+        <button class="icon-button" data-action="refresh" title="Обновить" aria-label="Обновить" data-i18n-title="Обновить" data-i18n-aria-label="Обновить">↻</button>
       </header>
 
       <div class="content-wrap">
         <section id="route-analysis" class="route-section">
-          <section id="pre-analysis-settings" class="pre-analysis-settings" aria-label="Настройки моделей до анализа">
-            <div class="pre-analysis-heading"><h2>Настройки анализа</h2><p>Выберите модели до загрузки файла</p></div>
+          <section id="pre-analysis-settings" class="pre-analysis-settings" aria-label="Настройки моделей до анализа" data-i18n-aria-label="Настройки моделей до анализа">
+            <div class="pre-analysis-heading"><h2 data-i18n="Настройки анализа">Настройки анализа</h2><p data-i18n="Выберите модели до загрузки файла">Выберите модели до загрузки файла</p></div>
             <div class="pre-analysis-controls">
               <div id="pre-analysis-swarm"></div>
             </div>
           </section>
           <div id="analysis-create-zone" class="upload-zone create-analysis-zone" data-analysis-drop tabindex="0" role="button">
             <span class="upload-icon" aria-hidden="true">⇪</span>
-            <strong>Перетащите файл для анализа</strong>
-            <span>Или нажмите, чтобы выбрать файл. Первичная проверка начнётся сразу.</span>
-            <span class="button primary upload-button">Выбрать файл</span>
+            <strong data-i18n="Перетащите файл для анализа">Перетащите файл для анализа</strong>
+            <span data-i18n="Или нажмите, чтобы выбрать файл. Первичная проверка начнётся сразу.">Или нажмите, чтобы выбрать файл. Первичная проверка начнётся сразу.</span>
+            <span class="button primary upload-button" data-i18n="Выбрать файл">Выбрать файл</span>
             <small id="analysis-upload-progress"></small>
             <input id="analysis-file" type="file" hidden>
           </div>
           <div id="analysis-list-header" class="list-toolbar">
-            <div><h2>Мои анализы</h2><p id="analysis-summary">—</p></div>
+            <div><h2 data-i18n="Мои анализы">Мои анализы</h2><p id="analysis-summary">—</p></div>
           </div>
           <div id="analysis-tracker"></div>
           <div id="cases-list" class="cases-grid"></div>
         </section>
 
         <section id="route-samples" class="route-section" hidden>
-          <div class="section-toolbar"><div><h2>Образцы</h2><p>Все файлы и готовые отчёты в одном месте</p></div><div id="library-stats" class="library-stats"></div></div>
-          <div class="library-toolbar"><input id="library-search" type="search" placeholder="Поиск по имени, SHA-256 или анализу" aria-label="Поиск образцов"><select id="library-filter" aria-label="Фильтр образцов"><option value="all">Все образцы</option><option value="report">С отчётом</option><option value="dynamic">С запуском в песочнице</option><option value="malicious">Вредоносные</option><option value="suspicious">Подозрительные</option><option value="legitimate">Легитимные</option></select></div>
+          <div class="section-toolbar"><div><h2 data-i18n="Образцы">Образцы</h2><p data-i18n="Все файлы и готовые отчёты в одном месте">Все файлы и готовые отчёты в одном месте</p></div><div id="library-stats" class="library-stats"></div></div>
+          <div class="library-toolbar"><input id="library-search" type="search" placeholder="Поиск по имени, SHA-256 или анализу" aria-label="Поиск образцов" data-i18n-placeholder="Поиск по имени, SHA-256 или анализу" data-i18n-aria-label="Поиск образцов"><select id="library-filter" aria-label="Фильтр образцов" data-i18n-aria-label="Фильтр образцов"><option value="all" data-i18n="Все образцы">Все образцы</option><option value="report" data-i18n="С отчётом">С отчётом</option><option value="dynamic" data-i18n="С запуском в песочнице">С запуском в песочнице</option><option value="malicious" data-i18n="Вредоносные">Вредоносные</option><option value="suspicious" data-i18n="Подозрительные">Подозрительные</option><option value="legitimate" data-i18n="Легитимные">Легитимные</option></select></div>
           <div id="samples-library" class="library-grid"></div>
         </section>
 
@@ -71,113 +69,134 @@
         </section>
 
         <section id="route-sandbox" class="route-section" hidden>
-          <div class="section-toolbar"><div><h2>Песочница</h2><p>Файлы запускаются только внутри изолированной VM</p></div><div class="button-row"><button class="button ghost" data-action="remnux-check">Проверить</button><button class="button primary" data-action="remnux-prepare">Подготовить</button></div></div>
+          <div class="section-toolbar"><div><h2 data-i18n="Песочница">Песочница</h2><p data-i18n="Файлы запускаются только внутри изолированной VM">Файлы запускаются только внутри изолированной VM</p></div><div class="button-row"><button class="button ghost" data-action="remnux-check" data-i18n="Проверить">Проверить</button><button class="button primary" data-action="remnux-prepare" data-i18n="Подготовить">Подготовить</button></div></div>
           <div id="remnux-overview"></div>
         </section>
       </div>
     </main>
   </div>
 
+  <dialog id="settings-dialog" class="modal settings-modal">
+    <div class="modal-body">
+      <div class="modal-header"><div><div class="eyebrow accent" data-i18n="НАСТРОЙКИ">НАСТРОЙКИ</div><h2 data-i18n="Настройки приложения">Настройки приложения</h2></div><button type="button" class="close-button" data-close="settings-dialog" aria-label="Закрыть" data-i18n-aria-label="Закрыть">×</button></div>
+      <div class="settings-list">
+        <section class="settings-row">
+          <div><strong data-i18n="Рабочая папка">Рабочая папка</strong><p id="workspace-path" class="settings-value" data-i18n="Загрузка…">Загрузка…</p></div>
+          <button type="button" class="button ghost" data-action="workspace" data-i18n="Сменить папку">Сменить папку</button>
+        </section>
+        <section class="settings-row">
+          <div><strong data-i18n="Тема интерфейса">Тема интерфейса</strong><p class="muted" data-i18n="Светлая или тёмная тема">Светлая или тёмная тема</p></div>
+          <button type="button" id="theme-toggle" class="button ghost" data-action="theme" title="Переключить светлую и тёмную тему" data-i18n-title="Переключить светлую и тёмную тему" data-i18n="Тема">Тема</button>
+        </section>
+        <section class="settings-row">
+          <div><strong data-i18n="Язык интерфейса">Язык интерфейса</strong><p class="muted" data-i18n="Русский или английский">Русский или английский</p></div>
+          <button type="button" id="language-toggle" class="button ghost" data-action="language" title="Переключить язык интерфейса" aria-label="Переключить язык интерфейса" data-i18n-title="Переключить язык интерфейса" data-i18n-aria-label="Переключить язык интерфейса">EN</button>
+        </section>
+      </div>
+    </div>
+  </dialog>
+
   <dialog id="setup-dialog" class="modal wide-modal">
     <form id="setup-form" class="modal-body">
-      <div class="modal-header"><div><div class="eyebrow accent">ПЕРВАЯ НАСТРОЙКА</div><h2>Настройте MARLEN под себя</h2></div></div>
-      <p class="muted">Тему можно будет сменить в любой момент в левом меню. Файлы и секреты остаются на этом компьютере.</p>
-      <div class="setup-theme-grid" role="group" aria-label="Тема интерфейса">
-        <label class="setup-theme-choice"><input type="radio" name="setup-theme" value="light" checked><span><strong>Светлая</strong><small>Классический светлый интерфейс</small></span></label>
-        <label class="setup-theme-choice"><input type="radio" name="setup-theme" value="dark"><span><strong>Тёмная</strong><small>Меньше нагрузки на глаза</small></span></label>
+      <div class="modal-header"><div><div class="eyebrow accent" data-i18n="ПЕРВАЯ НАСТРОЙКА">ПЕРВАЯ НАСТРОЙКА</div><h2 data-i18n="Настройте MARLEN под себя">Настройте MARLEN под себя</h2></div></div>
+      <p class="muted" data-i18n="Тему можно будет сменить в любой момент в левом меню. Файлы и секреты остаются на этом компьютере.">Тему можно будет сменить в любой момент в левом меню. Файлы и секреты остаются на этом компьютере.</p>
+      <div class="setup-theme-grid" role="group" aria-label="Тема интерфейса" data-i18n-aria-label="Тема интерфейса">
+        <label class="setup-theme-choice"><input type="radio" name="setup-theme" value="light" checked><span><strong data-i18n="Светлая">Светлая</strong><small data-i18n="Классический светлый интерфейс">Классический светлый интерфейс</small></span></label>
+        <label class="setup-theme-choice"><input type="radio" name="setup-theme" value="dark"><span><strong data-i18n="Тёмная">Тёмная</strong><small data-i18n="Меньше нагрузки на глаза">Меньше нагрузки на глаза</small></span></label>
       </div>
-      <label>Рабочая папка для кейсов и отчётов<input id="setup-workspace" required placeholder="C:\Users\Пользователь\MARLEN"></label>
+      <label><span data-i18n="Рабочая папка для кейсов и отчётов">Рабочая папка для кейсов и отчётов</span><input id="setup-workspace" required placeholder="C:\Users\Пользователь\MARLEN" data-i18n-placeholder="C:\Users\Пользователь\MARLEN"></label>
       <details class="advanced-block">
-        <summary>Настроить REMnux сейчас (необязательно)</summary>
-        <div class="notice compact">Если REMnux уже установлен, введите локальный пароль SSH. Мастер сохранит его в Git-ignored config/remnux.local.json и сможет сразу запустить подготовку sandbox. Поле можно оставить пустым.</div>
-        <label>Пароль REMnux SSH<input id="setup-remnux-password" type="password" autocomplete="off" placeholder="Оставить текущую настройку"></label>
+        <summary data-i18n="Настроить REMnux сейчас (необязательно)">Настроить REMnux сейчас (необязательно)</summary>
+        <div class="notice compact" data-i18n="Если REMnux уже установлен, введите локальный пароль SSH. Мастер сохранит его в Git-ignored config/remnux.local.json и сможет сразу запустить подготовку sandbox. Поле можно оставить пустым.">Если REMnux уже установлен, введите локальный пароль SSH. Мастер сохранит его в Git-ignored config/remnux.local.json и сможет сразу запустить подготовку sandbox. Поле можно оставить пустым.</div>
+        <label><span data-i18n="Пароль REMnux SSH">Пароль REMnux SSH</span><input id="setup-remnux-password" type="password" autocomplete="off" placeholder="Оставить текущую настройку" data-i18n-placeholder="Оставить текущую настройку"></label>
       </details>
-      <div class="modal-actions"><button type="submit" class="button ghost" data-setup-prepare="0">Пропустить REMnux</button><button type="submit" class="button primary" data-setup-prepare="1">Сохранить и подготовить REMnux</button></div>
+      <div class="modal-actions"><button type="submit" class="button ghost" data-setup-prepare="0" data-i18n="Пропустить REMnux">Пропустить REMnux</button><button type="submit" class="button primary" data-setup-prepare="1" data-i18n="Сохранить и подготовить REMnux">Сохранить и подготовить REMnux</button></div>
     </form>
   </dialog>
 
   <dialog id="auth-dialog" class="modal small-modal">
     <form id="auth-form" class="modal-body">
-      <div class="modal-icon">⌘</div><h2>Вход в панель</h2>
-      <p>Вставьте токен из ссылки, которую вывела команда запуска MARLEN.</p>
-      <label>Токен доступа<input id="auth-token" type="password" autocomplete="off" required></label>
-      <button class="button primary full" type="submit">Открыть панель</button>
+      <div class="modal-icon">⌘</div><h2 data-i18n="Вход в панель">Вход в панель</h2>
+      <p data-i18n="Вставьте токен из ссылки, которую вывела команда запуска MARLEN.">Вставьте токен из ссылки, которую вывела команда запуска MARLEN.</p>
+      <label><span data-i18n="Токен доступа">Токен доступа</span><input id="auth-token" type="password" autocomplete="off" required></label>
+      <button class="button primary full" type="submit" data-i18n="Открыть панель">Открыть панель</button>
     </form>
   </dialog>
 
   <dialog id="workspace-dialog" class="modal">
     <form id="workspace-form" class="modal-body">
-      <div class="modal-header"><div><div class="eyebrow accent">ПАПКА ПРОЕКТА</div><h2>Выбор папки</h2></div><button type="button" class="close-button" data-close="workspace-dialog" aria-label="Закрыть">×</button></div>
-      <label>Папка на этом компьютере<input id="workspace-input" required placeholder="C:\MARLEN-workspace или /home/user/marlen-workspace"></label>
-      <div class="notice">Кейсы, образцы, отчёты и AI-сессии будут читаться из этой папки. Смена недоступна во время активных задач.</div>
-      <div class="modal-actions"><button type="button" class="button ghost" data-close="workspace-dialog">Отмена</button><button class="button primary" type="submit">Открыть папку</button></div>
+      <div class="modal-header"><div><div class="eyebrow accent" data-i18n="ПАПКА ПРОЕКТА">ПАПКА ПРОЕКТА</div><h2 data-i18n="Выбор папки">Выбор папки</h2></div><button type="button" class="close-button" data-close="workspace-dialog" aria-label="Закрыть" data-i18n-aria-label="Закрыть">×</button></div>
+      <label><span data-i18n="Папка на этом компьютере">Папка на этом компьютере</span><input id="workspace-input" required placeholder="C:\MARLEN-workspace или /home/user/marlen-workspace" data-i18n-placeholder="C:\MARLEN-workspace или /home/user/marlen-workspace"></label>
+      <div class="notice" data-i18n="Кейсы, образцы, отчёты и AI-сессии будут читаться из этой папки. Смена недоступна во время активных задач.">Кейсы, образцы, отчёты и AI-сессии будут читаться из этой папки. Смена недоступна во время активных задач.</div>
+      <div class="modal-actions"><button type="button" class="button ghost" data-close="workspace-dialog" data-i18n="Отмена">Отмена</button><button class="button primary" type="submit" data-i18n="Открыть папку">Открыть папку</button></div>
     </form>
   </dialog>
 
   <dialog id="model-dialog" class="modal model-dialog">
-    <div class="modal-body"><div class="modal-header"><div><div class="eyebrow accent">МОДЕЛЬ</div><h2>Выбор модели</h2></div><button type="button" class="close-button" data-close="model-dialog" aria-label="Закрыть">×</button></div>
-      <input id="model-search" type="search" placeholder="Поиск модели или провайдера" aria-label="Поиск модели">
+    <div class="modal-body"><div class="modal-header"><div><div class="eyebrow accent" data-i18n="МОДЕЛЬ">МОДЕЛЬ</div><h2 data-i18n="Выбор модели">Выбор модели</h2></div><button type="button" class="close-button" data-close="model-dialog" aria-label="Закрыть" data-i18n-aria-label="Закрыть">×</button></div>
+      <input id="model-search" type="search" placeholder="Поиск модели или провайдера" aria-label="Поиск модели" data-i18n-placeholder="Поиск модели или провайдера" data-i18n-aria-label="Поиск модели">
       <div id="model-list" class="model-list"></div>
-      <div class="notice compact">Модель не меняется автоматически при ошибке.</div>
+      <div class="notice compact" data-i18n="Модель не меняется автоматически при ошибке.">Модель не меняется автоматически при ошибке.</div>
     </div>
   </dialog>
 
   <dialog id="variant-dialog" class="modal small-modal">
-    <div class="modal-body"><div class="modal-header"><div><div class="eyebrow accent">РЕЖИМ</div><h2>Уровень рассуждений</h2></div><button type="button" class="close-button" data-close="variant-dialog" aria-label="Закрыть">×</button></div>
+    <div class="modal-body"><div class="modal-header"><div><div class="eyebrow accent" data-i18n="РЕЖИМ">РЕЖИМ</div><h2 data-i18n="Уровень рассуждений">Уровень рассуждений</h2></div><button type="button" class="close-button" data-close="variant-dialog" aria-label="Закрыть" data-i18n-aria-label="Закрыть">×</button></div>
       <div id="variant-list" class="variant-list"></div>
-      <div class="notice compact">Применяется к следующему сообщению или новому AI-анализу.</div>
+      <div class="notice compact" data-i18n="Применяется к следующему сообщению или новому AI-анализу.">Применяется к следующему сообщению или новому AI-анализу.</div>
     </div>
   </dialog>
 
   <dialog id="dynamic-dialog" class="modal wide-modal">
     <form id="dynamic-form" class="modal-body">
-      <div class="modal-header"><div><div class="eyebrow danger">ИЗОЛИРОВАННЫЙ ЗАПУСК</div><h2>Запуск в песочнице</h2></div><button type="button" class="close-button" data-close="dynamic-dialog" aria-label="Закрыть">×</button></div>
+      <div class="modal-header"><div><div class="eyebrow danger" data-i18n="ИЗОЛИРОВАННЫЙ ЗАПУСК">ИЗОЛИРОВАННЫЙ ЗАПУСК</div><h2 data-i18n="Запуск в песочнице">Запуск в песочнице</h2></div><button type="button" class="close-button" data-close="dynamic-dialog" aria-label="Закрыть" data-i18n-aria-label="Закрыть">×</button></div>
       <input id="dynamic-sha" type="hidden">
-      <div class="warning-block"><strong>Только внутри Sandbox VM</strong><p>ELF выполняется нативно, PE эмулируется. Сетевой lockdown обязателен, но побег из VM нельзя исключить.</p></div>
+      <div class="warning-block"><strong data-i18n="Только внутри Sandbox VM">Только внутри Sandbox VM</strong><p data-i18n="ELF выполняется нативно, PE эмулируется. Сетевой lockdown обязателен, но побег из VM нельзя исключить.">ELF выполняется нативно, PE эмулируется. Сетевой lockdown обязателен, но побег из VM нельзя исключить.</p></div>
       <details class="advanced-block">
-        <summary>Дополнительные настройки</summary>
+        <summary data-i18n="Дополнительные настройки">Дополнительные настройки</summary>
         <div class="form-grid">
-          <label>Тип запуска<select id="dynamic-runtime"><option value="auto">Определить автоматически</option><option value="native">Native ELF</option><option value="speakeasy">Speakeasy PE</option></select></label>
-          <label>Лимит времени, секунды<input id="dynamic-timeout" type="number" min="1" max="300" value="60" required></label>
-          <label>Вердикт<select id="dynamic-verdict"><option value="">Не менять</option><option value="unknown">Unknown</option><option value="legitimate">Legitimate</option><option value="suspicious">Suspicious</option><option value="malicious">Malicious</option></select></label>
-          <label>Уверенность<select id="dynamic-confidence"><option value="">Не менять</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
+          <label><span data-i18n="Тип запуска">Тип запуска</span><select id="dynamic-runtime"><option value="auto" data-i18n="Определить автоматически">Определить автоматически</option><option value="native">Native ELF</option><option value="speakeasy">Speakeasy PE</option></select></label>
+          <label><span data-i18n="Лимит времени, секунды">Лимит времени, секунды</span><input id="dynamic-timeout" type="number" min="1" max="300" value="60" required></label>
+          <label><span data-i18n="Вердикт">Вердикт</span><select id="dynamic-verdict"><option value="" data-i18n="Не менять">Не менять</option><option value="unknown">Unknown</option><option value="legitimate">Legitimate</option><option value="suspicious">Suspicious</option><option value="malicious">Malicious</option></select></label>
+          <label><span data-i18n="Уверенность">Уверенность</span><select id="dynamic-confidence"><option value="" data-i18n="Не менять">Не менять</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
         </div>
-        <label>Основание вердикта<textarea id="dynamic-notes" rows="3" placeholder="Наблюдения и ограничения"></textarea></label>
+        <label><span data-i18n="Основание вердикта">Основание вердикта</span><textarea id="dynamic-notes" rows="3" placeholder="Наблюдения и ограничения" data-i18n-placeholder="Наблюдения и ограничения"></textarea></label>
       </details>
-      <label class="checkbox-row"><input id="dynamic-acknowledge" type="checkbox"><span>Я понимаю, что запуск выполняется только в подготовленной Sandbox VM.</span></label>
-      <label class="confirmation-field">Введите <code>EXECUTE_IN_REMNUX</code><input id="dynamic-confirmation" autocomplete="off" spellcheck="false" required></label>
-      <div class="modal-actions"><button type="button" class="button ghost" data-close="dynamic-dialog">Отмена</button><button class="button danger-button" type="submit">Запустить</button></div>
+      <label class="checkbox-row"><input id="dynamic-acknowledge" type="checkbox"><span data-i18n="Я понимаю, что запуск выполняется только в подготовленной Sandbox VM.">Я понимаю, что запуск выполняется только в подготовленной Sandbox VM.</span></label>
+      <label class="confirmation-field"><span data-i18n="Введите">Введите</span> <code>EXECUTE_IN_REMNUX</code><input id="dynamic-confirmation" autocomplete="off" spellcheck="false" required></label>
+      <div class="modal-actions"><button type="button" class="button ghost" data-close="dynamic-dialog" data-i18n="Отмена">Отмена</button><button class="button danger-button" type="submit" data-i18n="Запустить">Запустить</button></div>
     </form>
   </dialog>
 
   <dialog id="card-dialog" class="modal">
     <form id="card-form" class="modal-body">
-      <div class="modal-header"><div><div class="eyebrow accent">ИТОГ</div><h2>Карточка образца</h2></div><button type="button" class="close-button" data-close="card-dialog" aria-label="Закрыть">×</button></div>
+      <div class="modal-header"><div><div class="eyebrow accent" data-i18n="ИТОГ">ИТОГ</div><h2 data-i18n="Карточка образца">Карточка образца</h2></div><button type="button" class="close-button" data-close="card-dialog" aria-label="Закрыть" data-i18n-aria-label="Закрыть">×</button></div>
       <input id="card-sha" type="hidden">
-      <label>Вердикт<select id="card-verdict" required><option value="unknown">Unknown — нейтральный отчёт</option><option value="legitimate">Legitimate — отчёт</option><option value="suspicious">Suspicious — карточка ВПО</option><option value="malicious">Malicious — карточка ВПО</option></select></label>
-      <label>Уверенность<select id="card-confidence"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
-      <label>Обоснование<textarea id="card-notes" rows="5" placeholder="Наблюдения и Evidence, на которых основан вердикт"></textarea></label>
-      <div class="notice">Вердикт не выставляется автоматически по строкам, энтропии или коду возврата.</div>
-      <div class="modal-actions"><button type="button" class="button ghost" data-close="card-dialog">Отмена</button><button class="button primary" type="submit">Создать карточку</button></div>
+      <label><span data-i18n="Вердикт">Вердикт</span><select id="card-verdict" required><option value="unknown" data-i18n="Unknown — нейтральный отчёт">Unknown — нейтральный отчёт</option><option value="legitimate" data-i18n="Legitimate — отчёт">Legitimate — отчёт</option><option value="suspicious" data-i18n="Suspicious — карточка ВПО">Suspicious — карточка ВПО</option><option value="malicious" data-i18n="Malicious — карточка ВПО">Malicious — карточка ВПО</option></select></label>
+      <label><span data-i18n="Уверенность">Уверенность</span><select id="card-confidence"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
+      <label><span data-i18n="Обоснование">Обоснование</span><textarea id="card-notes" rows="5" placeholder="Наблюдения и Evidence, на которых основан вердикт" data-i18n-placeholder="Наблюдения и Evidence, на которых основан вердикт"></textarea></label>
+      <div class="notice" data-i18n="Вердикт не выставляется автоматически по строкам, энтропии или коду возврата.">Вердикт не выставляется автоматически по строкам, энтропии или коду возврата.</div>
+      <div class="modal-actions"><button type="button" class="button ghost" data-close="card-dialog" data-i18n="Отмена">Отмена</button><button class="button primary" type="submit" data-i18n="Создать карточку">Создать карточку</button></div>
     </form>
   </dialog>
 
   <dialog id="delete-case-dialog" class="modal">
     <form id="delete-case-form" class="modal-body">
-      <div class="modal-header"><div><div class="eyebrow danger">УДАЛЕНИЕ АНАЛИЗА</div><h2>Переместить анализ в корзину?</h2></div><button type="button" class="close-button" data-close="delete-case-dialog" aria-label="Закрыть">×</button></div>
+      <div class="modal-header"><div><div class="eyebrow danger" data-i18n="УДАЛЕНИЕ АНАЛИЗА">УДАЛЕНИЕ АНАЛИЗА</div><h2 data-i18n="Переместить анализ в корзину?">Переместить анализ в корзину?</h2></div><button type="button" class="close-button" data-close="delete-case-dialog" aria-label="Закрыть" data-i18n-aria-label="Закрыть">×</button></div>
       <input id="delete-case-id" type="hidden">
       <p id="delete-case-title" class="mono"></p>
-      <div class="warning-block"><strong>Анализ исчезнет из списка и библиотеки</strong><p>Образцы, Evidence, отчёты, заметки и журналы будут без изменений перемещены в quarantine/deleted-cases. Активные задачи блокируют удаление.</p></div>
-      <label>Введите ID анализа для подтверждения<input id="delete-case-confirmation" autocomplete="off" spellcheck="false" required></label>
-      <div class="modal-actions"><button type="button" class="button ghost" data-close="delete-case-dialog">Отмена</button><button class="button danger-button" type="submit">Переместить в корзину</button></div>
+      <div class="warning-block"><strong data-i18n="Анализ исчезнет из списка и библиотеки">Анализ исчезнет из списка и библиотеки</strong><p data-i18n="Образцы, Evidence, отчёты, заметки и журналы будут без изменений перемещены в quarantine/deleted-cases. Активные задачи блокируют удаление.">Образцы, Evidence, отчёты, заметки и журналы будут без изменений перемещены в quarantine/deleted-cases. Активные задачи блокируют удаление.</p></div>
+      <label><span data-i18n="Введите ID анализа для подтверждения">Введите ID анализа для подтверждения</span><input id="delete-case-confirmation" autocomplete="off" spellcheck="false" required></label>
+      <div class="modal-actions"><button type="button" class="button ghost" data-close="delete-case-dialog" data-i18n="Отмена">Отмена</button><button class="button danger-button" type="submit" data-i18n="Переместить в корзину">Переместить в корзину</button></div>
     </form>
   </dialog>
 
   <dialog id="artifact-dialog" class="modal pdf-modal">
-    <div class="modal-body"><div class="modal-header"><div><div class="eyebrow accent">ОТЧЁТ</div><h2>Просмотр отчёта</h2></div><button type="button" class="close-button" data-close="artifact-dialog" aria-label="Закрыть">×</button></div><div class="preview-nav"><span id="report-page-label">Страницы…</span><span class="preview-separator"></span><button id="report-zoom-out" class="button small ghost" type="button" aria-label="Уменьшить">−</button><span id="report-zoom-label">100%</span><button id="report-zoom-in" class="button small ghost" type="button" aria-label="Увеличить">+</button><button id="report-zoom-fit" class="button small ghost" type="button">По размеру</button></div><div id="report-page-container" class="report-page-container"><div id="report-pages" class="pdf-pages"></div></div></div>
+    <div class="modal-body"><div class="modal-header"><div><div class="eyebrow accent" data-i18n="ОТЧЁТ">ОТЧЁТ</div><h2 data-i18n="Просмотр отчёта">Просмотр отчёта</h2></div><button type="button" class="close-button" data-close="artifact-dialog" aria-label="Закрыть" data-i18n-aria-label="Закрыть">×</button></div><div class="preview-nav"><span id="report-page-label" data-i18n="Страницы…">Страницы…</span><span class="preview-separator"></span><button id="report-zoom-out" class="button small ghost" type="button" aria-label="Уменьшить" data-i18n-aria-label="Уменьшить">−</button><span id="report-zoom-label">100%</span><button id="report-zoom-in" class="button small ghost" type="button" aria-label="Увеличить" data-i18n-aria-label="Увеличить">+</button><button id="report-zoom-fit" class="button small ghost" type="button" data-i18n="По размеру">По размеру</button></div><div id="report-page-container" class="report-page-container"><div id="report-pages" class="pdf-pages"></div></div></div>
   </dialog>
 
   <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="false"></div>
+  <script src="/i18n.js" defer></script>
   <script src="/app.js" defer></script>
 </body>
 </html>

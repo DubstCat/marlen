@@ -11,11 +11,12 @@ import (
 
 type UIPreferences struct {
 	Theme         string `json:"theme"`
+	Language      string `json:"language"`
 	SetupComplete bool   `json:"setup_complete"`
 }
 
 func loadUIPreferences(appRoot string) UIPreferences {
-	preferences := UIPreferences{Theme: "light", SetupComplete: false}
+	preferences := UIPreferences{Theme: "light", Language: "ru", SetupComplete: false}
 	data, err := os.ReadFile(marlenConfigPath(appRoot, "ui.local.json"))
 	if err != nil {
 		return preferences
@@ -24,12 +25,21 @@ func loadUIPreferences(appRoot string) UIPreferences {
 	if preferences.Theme != "dark" && preferences.Theme != "light" {
 		preferences.Theme = "light"
 	}
+	if preferences.Language != "ru" && preferences.Language != "en" {
+		preferences.Language = "ru"
+	}
 	return preferences
 }
 
 func saveUIPreferences(appRoot string, preferences UIPreferences) error {
 	if preferences.Theme != "dark" && preferences.Theme != "light" {
 		return errors.New("theme должен быть light или dark")
+	}
+	if preferences.Language == "" {
+		preferences.Language = "ru"
+	}
+	if preferences.Language != "ru" && preferences.Language != "en" {
+		return errors.New("language должен быть ru или en")
 	}
 	return writeJSONAtomic(marlenConfigPath(appRoot, "ui.local.json"), preferences)
 }
@@ -68,6 +78,7 @@ func (s *Server) uiPreferences(writer http.ResponseWriter, request *http.Request
 	}
 	var payload struct {
 		Theme          string `json:"theme"`
+		Language       string `json:"language"`
 		SetupComplete  bool   `json:"setup_complete"`
 		Workspace      string `json:"workspace"`
 		RemnuxPassword string `json:"remnux_password"`
@@ -78,6 +89,9 @@ func (s *Server) uiPreferences(writer http.ResponseWriter, request *http.Request
 	preferences := loadUIPreferences(s.legacy.AppRoot)
 	if payload.Theme != "" {
 		preferences.Theme = payload.Theme
+	}
+	if payload.Language != "" {
+		preferences.Language = payload.Language
 	}
 	preferences.SetupComplete = preferences.SetupComplete || payload.SetupComplete
 	if workspace := strings.TrimSpace(payload.Workspace); workspace != "" && workspace != s.legacy.Root {
@@ -104,6 +118,6 @@ func (s *Server) uiPreferences(writer http.ResponseWriter, request *http.Request
 	if err := saveUIPreferences(s.legacy.AppRoot, preferences); err != nil {
 		return &APIError{Status: 400, Message: err.Error()}
 	}
-	s.writeJSON(writer, 200, map[string]any{"theme": preferences.Theme, "setup_complete": preferences.SetupComplete, "workspace": s.legacy.Root})
+	s.writeJSON(writer, 200, map[string]any{"theme": preferences.Theme, "language": preferences.Language, "setup_complete": preferences.SetupComplete, "workspace": s.legacy.Root})
 	return nil
 }

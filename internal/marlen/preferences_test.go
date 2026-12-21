@@ -11,14 +11,14 @@ func TestUIPreferencesUseUserConfigHome(t *testing.T) {
 	appRoot := t.TempDir()
 	configHome := t.TempDir()
 	t.Setenv("MARLEN_CONFIG_HOME", configHome)
-	if err := saveUIPreferences(appRoot, UIPreferences{Theme: "dark", SetupComplete: true}); err != nil {
+	if err := saveUIPreferences(appRoot, UIPreferences{Theme: "dark", Language: "en", SetupComplete: true}); err != nil {
 		t.Fatal(err)
 	}
 	workspace := filepath.Join(t.TempDir(), "workspace")
 	if err := saveWorkspacePreference(appRoot, workspace); err != nil {
 		t.Fatal(err)
 	}
-	if got := loadUIPreferences(appRoot); got.Theme != "dark" || !got.SetupComplete {
+	if got := loadUIPreferences(appRoot); got.Theme != "dark" || got.Language != "en" || !got.SetupComplete {
 		t.Fatalf("unexpected preferences: %+v", got)
 	}
 	if got := WorkspacePreference(appRoot); got != workspace {
@@ -37,6 +37,12 @@ func TestUIPreferencesUseUserConfigHome(t *testing.T) {
 func TestUIPreferencesRejectInvalidTheme(t *testing.T) {
 	if err := saveUIPreferences(t.TempDir(), UIPreferences{Theme: "blue"}); err == nil {
 		t.Fatal("expected invalid theme error")
+	}
+}
+
+func TestUIPreferencesRejectInvalidLanguage(t *testing.T) {
+	if err := saveUIPreferences(t.TempDir(), UIPreferences{Theme: "light", Language: "de"}); err == nil {
+		t.Fatal("expected invalid language error")
 	}
 }
 

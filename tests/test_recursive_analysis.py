@@ -171,6 +171,30 @@ class RecursiveAnalysisTests(unittest.TestCase):
         self.assertEqual(child["file_type"]["kind"], "pe")
         self.assertEqual(child["source"], "automatic_single_byte_xor")
 
+    def test_seven_zip_prefers_7zz_and_preserves_extraction_errors(self):
+        source = self.root / "encrypted.rar"
+        source.write_bytes(b"Rar!\x1a\x07\x01\x00" + b"synthetic-rar-fixture")
+        analyzer = recursive_runner.Analyzer(source, self.artifacts, {"schema_version": 1, "strategies": []}, None)
+        analyzer.started = recursive_runner.utc_now()
+        commands = []
+
+        def fake_run(command, **_kwargs):
+            commands.append(command)
+            if command[1] == "l":
+                return {"available": True, "tool": command[0], "returncode": 0, "stdout": "Size = 4\n", "stderr": "", "truncated": False}
+            return {"available": True, "tool": command[0], "returncode": 2, "stdout": "", "stderr": "ERROR: Unsupported Method", "truncated": False}
+
+        with (
+            patch.object(recursive_runner.shutil, "which", side_effect=lambda name: "/usr/bin/7zz" if name == "7zz" else None),
+            patch.object(recursive_runner.Analyzer, "_run_tool", side_effect=fake_run),
+        ):
+            result = analyzer.run()
+        self.assertTrue(all(command[0] == "/usr/bin/7zz" for command in commands))
+        self.assertTrue(all("-pinfected" in command for command in commands))
+        self.assertEqual(result["status"], "completed_with_errors")
+        self.assertEqual(result["nodes"][0]["status"], "analysis_error")
+        self.assertEqual(result["analysis_errors"][0]["error"], "ERROR: Unsupported Method")
+
     def test_high_entropy_pe_without_output_requests_strategy(self):
         data = bytearray(bytes(range(256)) * 16)
         data[:2] = b"MZ"

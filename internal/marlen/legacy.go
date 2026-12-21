@@ -45,6 +45,9 @@ func NewLegacy(appRoot string, workspace ...string) (*Legacy, error) {
 	if err := os.MkdirAll(workspaceRoot, 0o755); err != nil {
 		return nil, fmt.Errorf("workspace недоступен: %w", err)
 	}
+	if err := ensureWorkspaceHarnessConfig(absolute, workspaceRoot); err != nil {
+		return nil, fmt.Errorf("не удалось инициализировать config/harness.json: %w", err)
+	}
 	python := ""
 	if configured := os.Getenv("MARLEN_PYTHON"); configured != "" {
 		python, err = exec.LookPath(configured)

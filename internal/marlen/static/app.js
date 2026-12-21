@@ -6,6 +6,9 @@ const SWARM_KEY = `marlen-swarm-enabled-${location.host}`;
 const WORKER_MODEL_KEY = `marlen-worker-model-${location.host}`;
 const PERMISSION_MODE_KEY = `marlen-permission-mode-${location.host}`;
 const THEME_KEY = `marlen-theme-${location.host}`;
+const LANGUAGE_KEY = "marlen-ui-language";
+let storedLanguage = "ru";
+try { if (["ru", "en"].includes(localStorage.getItem(LANGUAGE_KEY))) storedLanguage = localStorage.getItem(LANGUAGE_KEY); } catch (_) { /* optional storage */ }
 let storedTheme = "light";
 try { if (localStorage.getItem(THEME_KEY) === "dark") storedTheme = "dark"; } catch (_) { /* optional storage */ }
 let storedPermissionMode = "always";
@@ -45,6 +48,7 @@ const state = {
   workerModel: storedWorkerModel,
   permissionMode: storedPermissionMode,
   theme: storedTheme,
+  language: storedLanguage,
   uiPreferences: null,
   reportPreview: null,
   reportObjectUrls: [],
@@ -72,6 +76,11 @@ let jobStreamKey = "";
 let jobStreamController = null;
 let jobStreamReconnect = null;
 
+const t = (value) => window.MARLEN_I18N.translate(state.language, value);
+// Backend text is translated only on an exact dictionary match. Unknown event text,
+// sample names, Evidence, model output, and other untrusted values stay verbatim.
+const tMessage = (value) => window.MARLEN_I18N.translateExact(state.language, value);
+
 const ROUTES = {
   analysis: ["Анализы", "Загрузите файл — анализ начнётся автоматически"],
   samples: ["Образцы", "Все файлы и готовые отчёты"],
@@ -94,31 +103,61 @@ const formatBytes = (value) => {
 const formatDate = (value) => {
   if (!value) return "—";
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString("ru-RU", { day:"2-digit", month:"2-digit", hour:"2-digit", minute:"2-digit", second:"2-digit" });
+  return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString(state.language === "en" ? "en-US" : "ru-RU", { day:"2-digit", month:"2-digit", hour:"2-digit", minute:"2-digit", second:"2-digit" });
 };
-const badge = (value, label = "") => `<span class="badge ${escapeHtml(value || "unknown")}">${escapeHtml(label || value || "unknown")}</span>`;
-const emptyState = (title, text) => `<div class="empty-state"><strong>${escapeHtml(title)}</strong>${escapeHtml(text)}</div>`;
-const jobLabel = (action) => ({pipeline:"Анализ файла",triage:"Проверка файла",iocs:"Поиск индикаторов",dynamic:"Запуск в песочнице",card:"Отчёт",chat:"Сообщение",verify:"Проверка целостности",summary:"Сводка","remnux-check":"Проверка песочницы","remnux-prepare":"Подготовка песочницы"})[action] || action;
+const badge = (value, label = "") => `<span class="badge ${escapeHtml(value || "unknown")}">${escapeHtml(label ? t(label) : label || value || "unknown")}</span>`;
+const emptyState = (title, text) => `<div class="empty-state"><strong>${escapeHtml(t(title))}</strong>${escapeHtml(t(text))}</div>`;
+const jobLabel = (action) => t(({pipeline:"Анализ файла",triage:"Проверка файла",iocs:"Поиск индикаторов",dynamic:"Запуск в песочнице",card:"Отчёт",chat:"Сообщение",verify:"Проверка целостности",summary:"Сводка","remnux-check":"Проверка песочницы","remnux-prepare":"Подготовка песочницы"})[action] || action);
+
+function applyLanguage(language) {
+  state.language = language === "en" ? "en" : "ru";
+  document.documentElement.lang = state.language;
+  try { localStorage.setItem(LANGUAGE_KEY, state.language); } catch (_) { /* optional storage */ }
+  window.MARLEN_I18N.translateStatic(state.language);
+  state.casesSignature = "";
+  state.samplesSignature = "";
+  state.caseRenderedSignature = "";
+  state.remnuxSignature = "";
+  const button = $("#language-toggle");
+  if (button) {
+    button.textContent = state.language === "en" ? "RU" : "EN";
+    button.title = t(state.language === "en" ? "Переключить на русский" : "Переключить на английский");
+    button.setAttribute("aria-label", button.title);
+  }
+  if (state.overview?.workspace) $("#workspace-path").textContent = state.overview.workspace;
+  if (state.reportPreview) $("#report-page-label").textContent = `${state.reportPreview.pageCount} ${t("страниц")}`;
+}
 
 function applyTheme(theme) {
   state.theme = theme === "dark" ? "dark" : "light";
   document.documentElement.dataset.theme = state.theme;
   try { localStorage.setItem(THEME_KEY, state.theme); } catch (_) { /* optional storage */ }
   const button = $("#theme-toggle");
-  if (button) button.textContent = `Тема: ${state.theme === "dark" ? "тёмная" : "светлая"}`;
+  if (button) button.textContent = t(`Тема: ${state.theme === "dark" ? "тёмная" : "светлая"}`);
 }
 
 async function loadUIPreferences() {
   const preferences = await api("/api/ui-preferences");
   state.uiPreferences = preferences;
+  applyLanguage(preferences.language);
   applyTheme(preferences.theme);
+  renderRoute();
   if (!preferences.setup_complete) showSetup();
 }
 
 async function saveThemePreference(theme, setupComplete = true, workspace = "", remnuxPassword = "") {
-  const response = await api("/api/ui-preferences", {method:"POST", json:{theme, setup_complete:setupComplete, workspace, remnux_password:remnuxPassword}});
+  const response = await api("/api/ui-preferences", {method:"POST", json:{theme, language:state.language, setup_complete:setupComplete, workspace, remnux_password:remnuxPassword}});
   state.uiPreferences = response;
   applyTheme(theme);
+  return response;
+}
+
+async function saveLanguagePreference(language) {
+  const response = await api("/api/ui-preferences", {method:"POST", json:{language}});
+  state.uiPreferences = response;
+  applyLanguage(language);
+  applyTheme(state.theme);
+  renderRoute();
   return response;
 }
 
@@ -128,6 +167,7 @@ function showSetup() {
   $("#setup-dialog").showModal();
 }
 
+applyLanguage(state.language);
 applyTheme(state.theme);
 
 function showAuth() {
@@ -139,11 +179,11 @@ function toast(message, type = "info", detail = "") {
   const item = document.createElement("div");
   item.className = `toast ${type}`;
   const text = document.createElement("span");
-  text.textContent = message;
+  text.textContent = t(message);
   item.append(text);
   if (detail) {
     const small = document.createElement("small");
-    small.textContent = detail;
+    small.textContent = tMessage(detail);
     item.append(small);
   }
   $("#toast-region").append(item);
@@ -185,14 +225,14 @@ function swarmControls() {
   const worker = selectedWorkerModel();
   const coordinatorInfo = state.models.find((model) => model.id === coordinator.id && model.providerID === coordinator.providerID);
   const workerInfo = state.models.find((model) => model.id === worker?.id && model.providerID === worker?.providerID);
-  return `<section class="swarm-control-panel" aria-label="Модели и режим анализа">
-    <div class="swarm-control-intro"><div><strong>Agent swarm</strong><p>Coordinator планирует и проверяет. Workers решают узкие задачи параллельно.</p></div><label class="swarm-toggle-control"><input type="checkbox" role="switch" data-swarm-toggle ${state.swarmEnabled ? "checked" : ""} aria-label="Использовать agent swarm"><span class="swarm-switch-track" aria-hidden="true"><span></span></span><span class="swarm-toggle-label">${state.swarmEnabled ? "Включён" : "Выключен"}</span></label></div>
+  return `<section class="swarm-control-panel" aria-label="${t("Модели и режим анализа")}">
+    <div class="swarm-control-intro"><div><strong>Agent swarm</strong><p>${t("Coordinator планирует и проверяет. Workers решают узкие задачи параллельно.")}</p></div><label class="swarm-toggle-control"><input type="checkbox" role="switch" data-swarm-toggle ${state.swarmEnabled ? "checked" : ""} aria-label="${t("Использовать agent swarm")}"><span class="swarm-switch-track" aria-hidden="true"><span></span></span><span class="swarm-toggle-label">${t(state.swarmEnabled ? "Включён" : "Выключен")}</span></label></div>
     <div class="swarm-model-flow">
-      <button type="button" class="swarm-model-card" data-action="model" aria-haspopup="dialog" aria-label="Выбрать модель coordinator"><span class="swarm-role-icon coordinator">C</span><span class="swarm-model-copy"><span class="swarm-role-label">COORDINATOR</span><strong>${escapeHtml(coordinatorInfo?.name || coordinator.id)}</strong><small>${escapeHtml(coordinator.providerID)} · план и финальный контроль</small></span><span class="swarm-model-change">Изменить</span></button>
+      <button type="button" class="swarm-model-card" data-action="model" aria-haspopup="dialog" aria-label="${t("Выбрать модель coordinator")}"><span class="swarm-role-icon coordinator">C</span><span class="swarm-model-copy"><span class="swarm-role-label">COORDINATOR</span><strong>${escapeHtml(coordinatorInfo?.name || coordinator.id)}</strong><small>${escapeHtml(coordinator.providerID)} · ${t("план и финальный контроль")}</small></span><span class="swarm-model-change">${t("Изменить")}</span></button>
       <span class="swarm-flow-arrow" aria-hidden="true">→</span>
-      <button type="button" class="swarm-model-card worker ${state.swarmEnabled ? "" : "disabled"}" data-action="worker-model" aria-haspopup="dialog" aria-label="Выбрать модель workers" ${state.swarmEnabled ? "" : "disabled"}><span class="swarm-role-icon worker">W</span><span class="swarm-model-copy"><span class="swarm-role-label">WORKERS</span><strong>${escapeHtml(workerInfo?.name || worker?.id || "Не выбрана")}</strong><small>${state.swarmEnabled ? `${escapeHtml(worker?.providerID || "—")} · узкие подзадачи` : "Не используются при выключенном Swarm"}</small></span><span class="swarm-model-change">${state.swarmEnabled ? "Изменить" : "—"}</span></button>
+      <button type="button" class="swarm-model-card worker ${state.swarmEnabled ? "" : "disabled"}" data-action="worker-model" aria-haspopup="dialog" aria-label="${t("Выбрать модель workers")}" ${state.swarmEnabled ? "" : "disabled"}><span class="swarm-role-icon worker">W</span><span class="swarm-model-copy"><span class="swarm-role-label">WORKERS</span><strong>${escapeHtml(workerInfo?.name || worker?.id || t("Не выбрана"))}</strong><small>${state.swarmEnabled ? `${escapeHtml(worker?.providerID || "—")} · ${t("узкие подзадачи")}` : t("Не используются при выключенном Swarm")}</small></span><span class="swarm-model-change">${state.swarmEnabled ? t("Изменить") : "—"}</span></button>
     </div>
-    <div class="swarm-control-footer"><span>Reasoning coordinator</span><button type="button" class="swarm-variant-chip" data-action="variant" aria-haspopup="dialog" aria-label="Уровень рассуждений coordinator">${escapeHtml(coordinator.variant || "default")}</button><span class="muted">Применяется к следующему анализу</span></div>
+    <div class="swarm-control-footer"><span>Reasoning coordinator</span><button type="button" class="swarm-variant-chip" data-action="variant" aria-haspopup="dialog" aria-label="${t("Уровень рассуждений coordinator")}">${escapeHtml(coordinator.variant || "default")}</button><span class="muted">${t("Применяется к следующему анализу")}</span></div>
   </section>`;
 }
 
@@ -216,7 +256,7 @@ function openModelDialog(target) {
   state.modelSelectionTarget = target === "worker" ? "worker" : "coordinator";
   const worker = state.modelSelectionTarget === "worker";
   $("#model-dialog .eyebrow").textContent = worker ? "WORKER MODEL" : "COORDINATOR MODEL";
-  $("#model-dialog h2").textContent = worker ? "Модель для workers" : "Модель coordinator";
+  $("#model-dialog h2").textContent = worker ? t("Модель для workers") : t("Модель coordinator");
   $("#model-search").value = "";
   renderModelPicker();
   $("#model-dialog").showModal();
@@ -230,23 +270,23 @@ function renderModelPicker() {
   for (const button of buttons) {
     if (button.classList.contains("swarm-model-card")) continue;
     button.innerHTML = `<span class="model-current-name">${escapeHtml(coordinatorAvailable?.name || coordinator.id)}</span><span class="model-chevron">⌄</span>`;
-    button.title = "Модель coordinator для следующего сообщения или нового AI-анализа";
+    button.title = t("Модель coordinator для следующего сообщения или нового AI-анализа");
   }
   const current = state.modelSelectionTarget === "worker" ? selectedWorkerModel() || {id:"", providerID:""} : coordinator;
   const available = state.models.find((model) => model.id === current.id && model.providerID === current.providerID);
   const modelStatus = $("#model-status");
-  if (modelStatus) modelStatus.textContent = state.models.length ? "Модель готова" : "Список моделей недоступен";
+  if (modelStatus) modelStatus.textContent = state.models.length ? t("Модель готова") : t("Список моделей недоступен");
   const query = ($("#model-search")?.value || "").trim().toLowerCase();
   const filtered = state.models.filter((model) => `${model.name} ${model.id} ${model.providerID}`.toLowerCase().includes(query));
   const providers = [...new Set(filtered.map((model) => model.providerID))].sort();
-  const unavailable = !available && current.id ? `<div class="warning-block"><strong>${escapeHtml(current.id)}</strong><p>Выбранная модель сейчас отсутствует в списке. Она не была заменена автоматически.</p></div>` : "";
+  const unavailable = !available && current.id ? `<div class="warning-block"><strong>${escapeHtml(current.id)}</strong><p>${t("Выбранная модель сейчас отсутствует в списке. Она не была заменена автоматически.")}</p></div>` : "";
   $("#model-list").innerHTML = unavailable + (providers.length ? providers.map((provider) => `
     <section class="model-provider"><h3>${escapeHtml(provider)}</h3>${filtered.filter((model) => model.providerID === provider).map((model) => {
       const index = state.models.indexOf(model);
       const variants = state.modelSelectionTarget === "worker" ? [] : model.variants?.length ? model.variants : [""];
       const activeModel = current.id === model.id && current.providerID === model.providerID;
       return `<div class="model-row ${activeModel ? "selected" : ""}"><button class="model-choice" data-model-index="${index}" data-model-variant=""><span>${escapeHtml(model.name)}</span><small>${escapeHtml(model.id)}</small></button><div class="model-variants" ${state.modelSelectionTarget === "worker" ? "hidden" : ""}>${variants.map((variant) => `<button class="model-variant ${activeModel && current.variant === variant ? "active" : ""}" data-model-index="${index}" data-model-variant="${escapeHtml(variant)}">${escapeHtml(variant || "default")}</button>`).join("")}</div></div>`;
-    }).join("")}</section>`).join("") : '<div class="empty-state">Нет моделей по текущему фильтру</div>');
+    }).join("")}</section>`).join("") : `<div class="empty-state">${t("Нет моделей по текущему фильтру")}</div>`);
 }
 
 function selectVariant(variant) {
@@ -267,9 +307,9 @@ function renderVariantPicker() {
   for (const button of buttons) {
     button.innerHTML = `<span>${escapeHtml(current.variant || "default")}</span><span class="model-chevron">⌄</span>`;
     button.disabled = !available;
-    button.title = available ? "Уровень рассуждений coordinator" : "Выбранная модель отсутствует в списке";
+    button.title = available ? t("Уровень рассуждений coordinator") : t("Выбранная модель отсутствует в списке");
   }
-  $("#variant-list").innerHTML = available ? variants.map((variant) => `<button class="variant-choice ${current.variant === variant ? "active" : ""}" data-variant="${escapeHtml(variant)}"><strong>${escapeHtml(variant || "default")}</strong><small>${variant ? "Уровень reasoning выбранной модели" : "Без отдельного variant"}</small></button>`).join("") : '<div class="warning-block">Для выбранной модели нет доступных variants. Модель не была заменена.</div>';
+  $("#variant-list").innerHTML = available ? variants.map((variant) => `<button class="variant-choice ${current.variant === variant ? "active" : ""}" data-variant="${escapeHtml(variant)}"><strong>${escapeHtml(variant || "default")}</strong><small>${variant ? t("Уровень reasoning выбранной модели") : t("Без отдельного variant")}</small></button>`).join("") : `<div class="warning-block">${t("Для выбранной модели нет доступных variants. Модель не была заменена.")}</div>`;
 }
 
 async function loadModels() {
@@ -297,7 +337,7 @@ async function loadModels() {
       renderAnalysis();
     }
   } catch (error) {
-    if ($("#model-status")) $("#model-status").textContent = error.message;
+    if ($("#model-status")) $("#model-status").textContent = tMessage(error.message);
     renderModelPicker();
   }
 }
@@ -352,8 +392,8 @@ function renderRoute() {
     : state.route === "analysis" && state.activeAnalysis
       ? ["Анализ файла", "Результаты проверки и чат по образцу"]
       : ROUTES[state.route] || ROUTES.analysis;
-  $("#page-title").textContent = title;
-  $("#page-subtitle").textContent = subtitle;
+  $("#page-title").textContent = state.route === "case" && state.currentCase ? title : t(title);
+  $("#page-subtitle").textContent = t(subtitle);
   renderAnalysis();
   renderSamples();
   renderCase();
@@ -623,7 +663,7 @@ function renderAIResponse(text) {
     const normalized = text.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
     const value = JSON.parse(normalized);
     if (value && value.verdict) {
-      return `<div class="ai-final-response markdown-body">${value.reason ? renderMarkdown(value.reason) : ""}${value.summary ? `<div class="muted markdown-body">${renderMarkdown(value.summary)}</div>` : ""}${value.limitations?.length ? `<details class="ai-response-limitations"><summary>Ограничения анализа</summary><ul>${value.limitations.map((item) => `<li>${markdownInline(item)}</li>`).join("")}</ul></details>` : ""}</div>`;
+      return `<div class="ai-final-response markdown-body">${value.reason ? renderMarkdown(value.reason) : ""}${value.summary ? `<div class="muted markdown-body">${renderMarkdown(value.summary)}</div>` : ""}${value.limitations?.length ? `<details class="ai-response-limitations"><summary>${t("Ограничения анализа")}</summary><ul>${value.limitations.map((item) => `<li>${markdownInline(item)}</li>`).join("")}</ul></details>` : ""}</div>`;
     }
   } catch (_) { /* plain text response */ }
   return `<div class="ai-answer-text markdown-body">${renderMarkdown(text)}</div>`;
@@ -631,13 +671,13 @@ function renderAIResponse(text) {
 
 function aiDetailText(value) {
   const text = String(value || "");
-  return text.length > 16000 ? `${text.slice(0, 16000)}\n… вывод сокращён` : text;
+  return text.length > 16000 ? `${text.slice(0, 16000)}\n… ${t("вывод сокращён")}` : text;
 }
 
 function renderAIGroup(group, index, keyPrefix = "live", jobID = "") {
-  if (group.kind === "user") return `<div class="ai-user-message"><span>Вы</span><p>${escapeHtml(group.text)}</p></div>`;
+  if (group.kind === "user") return `<div class="ai-user-message"><span>${t("Вы")}</span><p>${escapeHtml(group.text)}</p></div>`;
   if (group.kind === "reasoning") {
-    return `<details class="ai-reasoning" data-ai-detail="${escapeHtml(keyPrefix)}-reasoning-${index}" ${group.active ? "open" : ""}><summary><span class="thinking-icon ${group.active ? "active" : ""}">◌</span> ${group.active ? "Модель рассуждает…" : "Ход рассуждений"}</summary><div class="ai-reasoning-text">${escapeHtml(group.text)}</div></details>`;
+    return `<details class="ai-reasoning" data-ai-detail="${escapeHtml(keyPrefix)}-reasoning-${index}" ${group.active ? "open" : ""}><summary><span class="thinking-icon ${group.active ? "active" : ""}">◌</span> ${group.active ? t("Модель рассуждает…") : t("Ход рассуждений")}</summary><div class="ai-reasoning-text">${escapeHtml(group.text)}</div></details>`;
   }
   if (group.kind === "answer") return renderAIResponse(group.text);
   if (group.kind === "permission") {
@@ -645,28 +685,28 @@ function renderAIGroup(group, index, keyPrefix = "live", jobID = "") {
     const pending = group.status === "pending";
     const python = group.action === "marlen_python_approve";
     const hostMCP = /^(rea_|ghidra_|ghidra-mcp_)/.test(group.action);
-    const title = python ? "Python в REMnux" : hostMCP ? "Действие на хосте" : "Действие в REMnux";
-    const description = python ? "Код выполнится только в REMnux после network lockdown. На хосте он не запускается." : hostMCP ? "Статический инструмент работает на хосте. Проверьте файлы и параметры перед разрешением." : "Действие выполняется в изолированной REMnux VM.";
+    const title = t(python ? "Python в REMnux" : hostMCP ? "Действие на хосте" : "Действие в REMnux");
+    const description = t(python ? "Код выполнится только в REMnux после network lockdown. На хосте он не запускается." : hostMCP ? "Статический инструмент работает на хосте. Проверьте файлы и параметры перед разрешением." : "Действие выполняется в изолированной REMnux VM.");
     const safeMetadata = Object.fromEntries(Object.entries(metadata).filter(([key]) => !key.endsWith("_sha256") && key !== "source_preview"));
     const resources = group.resources.map((value) => String(value).replace(/\b[a-f0-9]{64}\b/gi, "…"));
-    const detail = metadata.source_preview ? `<details data-ai-detail="${escapeHtml(keyPrefix)}-permission-${escapeHtml(group.id)}"><summary>Исходник</summary><pre>${escapeHtml(metadata.source_preview)}</pre></details>` : `<details data-ai-detail="${escapeHtml(keyPrefix)}-permission-${escapeHtml(group.id)}"><summary>Параметры</summary><pre>${escapeHtml(aiDetailText(JSON.stringify({resources, ...safeMetadata}, null, 2)))}</pre></details>`;
-    return `<div class="ai-permission"><div class="ai-permission-title"><strong>${escapeHtml(title)}</strong>${badge(pending ? "queued" : "completed", pending ? "нужно разрешение" : group.status === "once" ? "разрешено" : "отклонено")}</div><p>${escapeHtml(description)}</p><code>${escapeHtml(group.action)}</code>${detail}${pending ? `<div class="ai-permission-actions"><button class="button primary small" data-permission-job="${escapeHtml(jobID)}" data-permission-request="${escapeHtml(group.id)}" data-permission-decision="once">Разрешить один раз</button><button class="button ghost small" data-permission-job="${escapeHtml(jobID)}" data-permission-request="${escapeHtml(group.id)}" data-permission-decision="reject">Отклонить</button></div>` : ""}</div>`;
+    const detail = metadata.source_preview ? `<details data-ai-detail="${escapeHtml(keyPrefix)}-permission-${escapeHtml(group.id)}"><summary>${t("Исходник")}</summary><pre>${escapeHtml(metadata.source_preview)}</pre></details>` : `<details data-ai-detail="${escapeHtml(keyPrefix)}-permission-${escapeHtml(group.id)}"><summary>${t("Параметры")}</summary><pre>${escapeHtml(aiDetailText(JSON.stringify({resources, ...safeMetadata}, null, 2)))}</pre></details>`;
+    return `<div class="ai-permission"><div class="ai-permission-title"><strong>${escapeHtml(title)}</strong>${badge(pending ? "queued" : "completed", pending ? "нужно разрешение" : group.status === "once" ? "разрешено" : "отклонено")}</div><p>${escapeHtml(description)}</p><code>${escapeHtml(group.action)}</code>${detail}${pending ? `<div class="ai-permission-actions"><button class="button primary small" data-permission-job="${escapeHtml(jobID)}" data-permission-request="${escapeHtml(group.id)}" data-permission-decision="once">${t("Разрешить один раз")}</button><button class="button ghost small" data-permission-job="${escapeHtml(jobID)}" data-permission-request="${escapeHtml(group.id)}" data-permission-decision="reject">${t("Отклонить")}</button></div>` : ""}</div>`;
   }
   if (group.kind === "virustotal") {
     if (group.status === "running") {
-      return `<div class="ai-report-status running"><span class="thinking-icon active">◌</span><strong>${escapeHtml(group.text || "Проверяю SHA-256 в VirusTotal")}</strong></div>`;
+      return `<div class="ai-report-status running"><span class="thinking-icon active">◌</span><strong>${escapeHtml(tMessage(group.text || "Проверяю SHA-256 в VirusTotal"))}</strong></div>`;
     }
     const record = group.record || {};
     const status = record.status || "error";
     const configured = Boolean(state.overview?.virustotal_key_configured);
     const sampleSHA = record.sample_sha256 || "";
-    const rejected = status === "requires_key" && /отклонён/i.test(record.error || "");
+    const rejected = status === "requires_key" && /отклонён|reject/i.test(record.error || "");
     const editing = Boolean(sampleSHA && state.virusTotalKeyEditing === sampleSHA);
     const showKeyForm = editing || (status === "requires_key" && !configured);
-    const heading = configured && status === "requires_key" && !rejected ? "VirusTotal: ключ сохранён" : group.text || "VirusTotal";
-    const visibleError = configured && status === "requires_key" && !rejected ? "" : group.error || record.error;
-    const keyForm = showKeyForm ? `<div class="vt-key-form"><input type="password" data-virustotal-key-input autocomplete="off" spellcheck="false" placeholder="${configured ? "Новый VirusTotal API key" : "Вставьте VirusTotal API key"}" aria-label="VirusTotal API key"><button class="button small primary" data-vt-save-key data-sample="${escapeHtml(sampleSHA)}">Сохранить и проверить</button>${configured ? `<button class="button small ghost" type="button" data-vt-cancel-key>Отмена</button>` : ""}</div><small class="vt-key-note">Новый ключ заменит значение в config/virustotal.local.json. Сам ключ не попадёт в Evidence, чат или Git.</small>` : "";
-    const keySaved = configured && !showKeyForm ? `<div class="vt-key-saved"><span>✓ VirusTotal API key настроен</span><button class="button small ghost" type="button" data-vt-edit-key data-sample="${escapeHtml(sampleSHA)}">Изменить ключ</button></div><small class="vt-key-note">Значение скрыто и не включается в Evidence. При изменении будет выполнен новый SHA-256 lookup.</small>` : "";
+    const heading = configured && status === "requires_key" && !rejected ? t("VirusTotal: ключ сохранён") : status === "found" && record.detections ? `VirusTotal: ${record.detections.detected || 0}/${record.detections.total || 0} ${t("детектов")}` : tMessage(group.text || "VirusTotal");
+    const visibleError = configured && status === "requires_key" && !rejected ? "" : tMessage(group.error || record.error);
+    const keyForm = showKeyForm ? `<div class="vt-key-form"><input type="password" data-virustotal-key-input autocomplete="off" spellcheck="false" placeholder="${configured ? t("Новый VirusTotal API key") : t("Вставьте VirusTotal API key")}" aria-label="VirusTotal API key"><button class="button small primary" data-vt-save-key data-sample="${escapeHtml(sampleSHA)}">${t("Сохранить и проверить")}</button>${configured ? `<button class="button small ghost" type="button" data-vt-cancel-key>${t("Отмена")}</button>` : ""}</div><small class="vt-key-note">${t("Новый ключ заменит значение в config/virustotal.local.json. Сам ключ не попадёт в Evidence, чат или Git.")}</small>` : "";
+    const keySaved = configured && !showKeyForm ? `<div class="vt-key-saved"><span>✓ ${t("VirusTotal API key настроен")}</span><button class="button small ghost" type="button" data-vt-edit-key data-sample="${escapeHtml(sampleSHA)}">${t("Изменить ключ")}</button></div><small class="vt-key-note">${t("Значение скрыто и не включается в Evidence. При изменении будет выполнен новый SHA-256 lookup.")}</small>` : "";
     const fields = [
       ["Детекты", status === "found" && record.detections ? `${record.detections.detected || 0}/${record.detections.total || 0}` : ""],
       ["Семейство", record.family], ["Файл", record.file_name], ["Тип", record.file_type],
@@ -674,7 +714,7 @@ function renderAIGroup(group, index, keyPrefix = "live", jobID = "") {
     ].filter(([, value]) => value !== "" && value !== null && value !== undefined);
     const tags = (record.tags || []).map((tag) => `<span class="vt-tag">${escapeHtml(tag)}</span>`).join("");
     const engines = (record.engines || []).map((engine) => `<li><strong>${escapeHtml(engine.name)}</strong><span>${escapeHtml(engine.result || engine.category || "—")}</span></li>`).join("");
-    return `<div class="ai-virustotal ${escapeHtml(status)}"><div class="ai-virustotal-heading"><span>⌁</span><strong>${escapeHtml(heading)}</strong></div>${visibleError ? `<p>${escapeHtml(visibleError)}</p>` : ""}${keyForm}${keySaved}${fields.length || tags || engines ? `<details class="ai-virustotal-details"><summary>Подробности VirusTotal</summary>${fields.length ? `<dl class="vt-fields">${fields.map(([label, value]) => `<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd></div>`).join("")}</dl>` : ""}${tags ? `<div class="vt-tags">${tags}</div>` : ""}${engines ? `<ul class="ai-virustotal-engines">${engines}</ul>` : ""}</details>` : ""}</div>`;
+    return `<div class="ai-virustotal ${escapeHtml(status)}"><div class="ai-virustotal-heading"><span>⌁</span><strong>${escapeHtml(heading)}</strong></div>${visibleError ? `<p>${escapeHtml(visibleError)}</p>` : ""}${keyForm}${keySaved}${fields.length || tags || engines ? `<details class="ai-virustotal-details"><summary>${t("Подробности VirusTotal")}</summary>${fields.length ? `<dl class="vt-fields">${fields.map(([label, value]) => `<div><dt>${escapeHtml(t(label))}</dt><dd>${escapeHtml(value)}</dd></div>`).join("")}</dl>` : ""}${tags ? `<div class="vt-tags">${tags}</div>` : ""}${engines ? `<ul class="ai-virustotal-engines">${engines}</ul>` : ""}</details>` : ""}</div>`;
   }
   if (group.kind === "dynamic-result") {
     const run = group.run || {};
@@ -684,43 +724,46 @@ function renderAIGroup(group, index, keyPrefix = "live", jobID = "") {
     const budget = run.download_budget || {};
     const fields = [
       ["Run ID", run.run_id], ["Runtime", run.runtime || run.backend], ["Статус / exit", `${run.status || "—"}${run.returncode !== null && run.returncode !== undefined ? ` · ${run.returncode}` : ""}`],
-      ["Network lockdown", isolation.status], ["Sandbox user", execution.sandbox_user], ["Таймаут", execution.timeout_seconds ? `${execution.timeout_seconds} с` : ""],
-      ["Запуск предпринят", run.execution_attempted === undefined ? "" : run.execution_attempted ? "да" : "нет"], ["Образец выполнен/эмулирован", run.sample_executed === undefined ? "" : run.sample_executed ? "да" : "нет"],
-      ["Тип файла", run.file_type], ["Evidence", budget.downloaded_bytes !== undefined ? `${formatBytes(budget.downloaded_bytes)} · пропущено: ${run.skipped_count || 0}` : ""],
-      ["Очистка VM", run.remote_cleanup === undefined ? "" : run.remote_cleanup ? "временный каталог удалён" : "не подтверждена"],
+      ["Network lockdown", isolation.status], ["Sandbox user", execution.sandbox_user], ["Таймаут", execution.timeout_seconds ? `${execution.timeout_seconds} ${t("с")}` : ""],
+      ["Запуск предпринят", run.execution_attempted === undefined ? "" : run.execution_attempted ? t("да") : t("нет")], ["Образец выполнен/эмулирован", run.sample_executed === undefined ? "" : run.sample_executed ? t("да") : t("нет")],
+      ["Тип файла", run.file_type], ["Evidence", budget.downloaded_bytes !== undefined ? `${formatBytes(budget.downloaded_bytes)} · ${t("пропущено")}: ${run.skipped_count || 0}` : ""],
+      ["Очистка VM", run.remote_cleanup === undefined ? "" : run.remote_cleanup ? t("временный каталог удалён") : t("не подтверждена")],
     ].filter(([, value]) => value !== "" && value !== null && value !== undefined);
     const apiNames = emulation.api_names || [];
     const artifacts = (run.artifacts || []).filter((item) => item.path);
-    return `<details class="dynamic-run-result" data-ai-detail="${escapeHtml(keyPrefix)}-dynamic-${escapeHtml(run.run_id || index)}" open><summary><span>${escapeHtml(group.text || "Динамический анализ завершён")}</span>${badge(run.status || "completed")}</summary><div class="dynamic-run-content"><dl class="dynamic-run-fields">${fields.map(([label, value]) => `<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd></div>`).join("")}</dl>${run.error ? `<div class="warning-block compact"><strong>Ошибка или ограничение</strong><p>${escapeHtml(run.error)}</p></div>` : ""}${emulation.report_present || emulation.api_call_count !== undefined ? `<div class="dynamic-emulation"><strong>Speakeasy</strong><p>Entry points: ${escapeHtml(emulation.entry_point_count ?? "—")} · API calls: ${escapeHtml(emulation.api_call_count ?? "—")}</p>${apiNames.length ? `<div class="dynamic-api-names">${apiNames.map((name) => `<code>${escapeHtml(name)}</code>`).join("")}</div>` : ""}</div>` : ""}${artifacts.length ? `<div class="dynamic-artifacts"><strong>Evidence и подробные журналы</strong><div>${artifacts.map((item) => `<span class="dynamic-artifact"><span>${escapeHtml(item.name)} · ${formatBytes(item.size)}</span>${artifactButton(state.caseId, item.path, "Скачать")}</span>`).join("")}</div></div>` : ""}${run.limitations?.length ? `<details class="dynamic-limitations"><summary>Ограничения запуска</summary><ul>${run.limitations.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul></details>` : ""}</div></details>`;
+    const dynamicText = String(group.text || "Динамический анализ завершён");
+    const dynamicPrefix = "Динамический анализ завершён";
+    const dynamicHeading = dynamicText.startsWith(`${dynamicPrefix}:`) ? `${t(dynamicPrefix)}${dynamicText.slice(dynamicPrefix.length)}` : tMessage(dynamicText);
+    return `<details class="dynamic-run-result" data-ai-detail="${escapeHtml(keyPrefix)}-dynamic-${escapeHtml(run.run_id || index)}" open><summary><span>${escapeHtml(dynamicHeading)}</span>${badge(run.status || "completed")}</summary><div class="dynamic-run-content"><dl class="dynamic-run-fields">${fields.map(([label, value]) => `<div><dt>${escapeHtml(t(label))}</dt><dd>${escapeHtml(value)}</dd></div>`).join("")}</dl>${run.error ? `<div class="warning-block compact"><strong>${t("Ошибка или ограничение")}</strong><p>${escapeHtml(tMessage(run.error))}</p></div>` : ""}${emulation.report_present || emulation.api_call_count !== undefined ? `<div class="dynamic-emulation"><strong>Speakeasy</strong><p>Entry points: ${escapeHtml(emulation.entry_point_count ?? "—")} · API calls: ${escapeHtml(emulation.api_call_count ?? "—")}</p>${apiNames.length ? `<div class="dynamic-api-names">${apiNames.map((name) => `<code>${escapeHtml(name)}</code>`).join("")}</div>` : ""}</div>` : ""}${artifacts.length ? `<div class="dynamic-artifacts"><strong>${t("Evidence и подробные журналы")}</strong><div>${artifacts.map((item) => `<span class="dynamic-artifact"><span>${escapeHtml(item.name)} · ${formatBytes(item.size)}</span>${artifactButton(state.caseId, item.path, "Скачать")}</span>`).join("")}</div></div>` : ""}${run.limitations?.length ? `<details class="dynamic-limitations"><summary>${t("Ограничения запуска")}</summary><ul>${run.limitations.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul></details>` : ""}</div></details>`;
   }
   if (group.kind === "dynamic-action") {
-    return `<div class="ai-dynamic-action"><div><strong>Можно перейти к динамическому анализу</strong><p>Модель подготовила действие, но ничего не запускала. Файл будет передан только в REMnux после вашего отдельного подтверждения.</p></div><button class="button primary" type="button" data-dynamic="${escapeHtml(group.sha256)}" data-dynamic-case="${escapeHtml(group.caseID)}">Динамический анализ</button></div>`;
+    return `<div class="ai-dynamic-action"><div><strong>${t("Можно перейти к динамическому анализу")}</strong><p>${t("Модель подготовила действие, но ничего не запускала. Файл будет передан только в REMnux после вашего отдельного подтверждения.")}</p></div><button class="button primary" type="button" data-dynamic="${escapeHtml(group.sha256)}" data-dynamic-case="${escapeHtml(group.caseID)}">${t("Динамический анализ")}</button></div>`;
   }
   if (group.kind === "analysis-result") {
     const result = group.result || {};
-    return `<div class="ai-report-ready ai-analysis-result"><div><strong>Итог анализа: ${escapeHtml(result.verdict || "unknown")} · ${escapeHtml(result.confidence || "low")}</strong><p>${escapeHtml(result.reason || "AI-анализ завершён.")}</p></div></div>`;
+    return `<div class="ai-report-ready ai-analysis-result"><div><strong>${t("Итог анализа")}: ${escapeHtml(result.verdict || "unknown")} · ${escapeHtml(result.confidence || "low")}</strong><p>${escapeHtml(result.reason || t("AI-анализ завершён."))}</p></div></div>`;
   }
   if (group.kind === "report") {
     if (group.status === "running") {
-      return `<div class="ai-report-status running"><span class="thinking-icon active">◌</span><strong>${escapeHtml(group.text || "Собираю отчёт…")}</strong></div>`;
+      return `<div class="ai-report-status running"><span class="thinking-icon active">◌</span><strong>${escapeHtml(tMessage(group.text || "Собираю отчёт…"))}</strong></div>`;
     }
     if (group.status === "failed") {
-      return `<div class="ai-report-status error"><strong>${escapeHtml(group.text || "Не удалось собрать отчёт")}</strong>${group.error ? `<p>${escapeHtml(group.error)}</p>` : ""}</div>`;
+      return `<div class="ai-report-status error"><strong>${escapeHtml(tMessage(group.text || "Не удалось собрать отчёт"))}</strong>${group.error ? `<p>${escapeHtml(tMessage(group.error))}</p>` : ""}</div>`;
     }
     const paths = group.paths || {};
-    return `<div class="ai-report-ready"><div><strong>${escapeHtml(group.text || "Отчёт готов")}</strong><p>PDF и редактируемые материалы сохранены в папке анализа.</p></div><div class="ai-report-actions">${paths.pdf ? artifactButton(group.caseID || state.caseId, paths.pdf, "Открыть отчёт", true) : ""}${paths.docx ? artifactButton(group.caseID || state.caseId, paths.docx, "DOCX") : ""}</div></div>`;
+    return `<div class="ai-report-ready"><div><strong>${escapeHtml(tMessage(group.text || "Отчёт готов"))}</strong><p>${t("PDF и редактируемые материалы сохранены в папке анализа.")}</p></div><div class="ai-report-actions">${paths.pdf ? artifactButton(group.caseID || state.caseId, paths.pdf, "Открыть отчёт", true) : ""}${paths.docx ? artifactButton(group.caseID || state.caseId, paths.docx, "DOCX") : ""}</div></div>`;
   }
   if (group.kind === "tool") {
     const statusLabel = {running:"выполняется", completed:"готово", failed:"ошибка"}[group.status] || group.status;
-    return `<details class="ai-tool-call" data-ai-detail="${escapeHtml(keyPrefix)}-tool-${escapeHtml(group.id)}" ${group.status === "running" ? "open" : ""}><summary><span class="tool-call-name">⚙ ${escapeHtml(group.name)}</span>${badge(group.status, statusLabel)}</summary><div class="ai-tool-detail">${group.input ? `<div class="tool-detail-label">Входные данные</div><pre>${escapeHtml(aiDetailText(group.input))}</pre>` : ""}${group.result ? `<div class="tool-detail-label">Результат</div><pre>${escapeHtml(aiDetailText(group.result))}</pre>` : ""}</div></details>`;
+    return `<details class="ai-tool-call" data-ai-detail="${escapeHtml(keyPrefix)}-tool-${escapeHtml(group.id)}" ${group.status === "running" ? "open" : ""}><summary><span class="tool-call-name">⚙ ${escapeHtml(group.name)}</span>${badge(group.status, statusLabel)}</summary><div class="ai-tool-detail">${group.input ? `<div class="tool-detail-label">${t("Входные данные")}</div><pre>${escapeHtml(aiDetailText(group.input))}</pre>` : ""}${group.result ? `<div class="tool-detail-label">${t("Результат")}</div><pre>${escapeHtml(aiDetailText(group.result))}</pre>` : ""}</div></details>`;
   }
   if (group.kind === "status" && group.stage) {
     const running = group.status === "running";
     const failed = group.status === "failed";
-    return `<div class="ai-status-line ${failed ? "error" : ""}"><span class="thinking-icon ${running ? "active" : ""}">${running ? "◌" : failed ? "!" : "✓"}</span><span>${escapeHtml(group.text)}</span></div>`;
+    return `<div class="ai-status-line ${failed ? "error" : ""}"><span class="thinking-icon ${running ? "active" : ""}">${running ? "◌" : failed ? "!" : "✓"}</span><span>${escapeHtml(tMessage(group.text))}</span></div>`;
   }
   const labels = {"session.execution.started":"Анализ запущен", "session.execution.succeeded":"Анализ завершён", "session.execution.failed":"Ошибка анализа", "session.execution.interrupted":"Анализ прерван", "permission.asked":"Запрос разрешения", "session.status":"Статус"};
-  return `<div class="ai-status-line ${group.type?.endsWith("failed") ? "error" : ""}"><span>•</span><strong>${escapeHtml(labels[group.type] || group.type || "Статус")}</strong>${group.text ? `<span>${escapeHtml(group.text)}</span>` : ""}</div>`;
+  return `<div class="ai-status-line ${group.type?.endsWith("failed") ? "error" : ""}"><span>•</span><strong>${escapeHtml(t(labels[group.type] || group.type || "Статус"))}</strong>${group.text ? `<span>${escapeHtml(tMessage(group.text))}</span>` : ""}</div>`;
 }
 
 function renderAIChatGroups(groups, job) {
@@ -745,7 +788,7 @@ function renderAIChatGroups(groups, job) {
   if (job.state === "completed" && job.result?.stage === "report" && !groups.some((group) => group.kind === "report")) {
     after.push(renderAIGroup({kind:"analysis-result", result:job.result}, groups.length, `chat-${job.id}`, job.id));
   }
-  const detailMarkup = details.length ? `<details class="ai-work-details" data-ai-detail="chat-${escapeHtml(job.id)}-work" data-ai-active="${running ? "true" : "false"}" ${running ? "open" : ""}><summary><span class="thinking-icon ${running ? "active" : ""}">${running ? "◌" : "⚙"}</span><span>${running ? "Модель работает…" : "Детали работы"}</span></summary><div class="ai-work-content">${details.join("")}</div></details>` : "";
+  const detailMarkup = details.length ? `<details class="ai-work-details" data-ai-detail="chat-${escapeHtml(job.id)}-work" data-ai-active="${running ? "true" : "false"}" ${running ? "open" : ""}><summary><span class="thinking-icon ${running ? "active" : ""}">${running ? "◌" : "⚙"}</span><span>${running ? t("Модель работает…") : t("Детали работы")}</span></summary><div class="ai-work-content">${details.join("")}</div></details>` : "";
   return [...before, ...after, detailMarkup].join("");
 }
 
@@ -837,7 +880,7 @@ function aiChatMarkup(sample, jobs) {
   const analysisActive = Boolean(latestAnalysis && ["queued", "running"].includes(latestAnalysis.state));
   const chatActive = conversation.some((job) => job.action === "chat" && ["queued", "running"].includes(job.state));
   const active = analysisActive || chatActive;
-  const statusLabel = chatActive ? "отвечаю" : analysisActive ? "анализирую файл" : sessionID ? "готов к вопросам" : "подготовка";
+  const statusLabel = t(chatActive ? "отвечаю" : analysisActive ? "анализирую файл" : sessionID ? "готов к вопросам" : "подготовка");
   const pendingPermissions = [];
   const currentPermissionIDs = new Set();
   const messages = conversation.map((job) => {
@@ -854,16 +897,16 @@ function aiChatMarkup(sample, jobs) {
     let preparation = "";
     if (!groups.length && job.action !== "chat") {
       const analyses = sample.analyses || {};
-      const stage = !analyses.static_triage ? "Определяем формат и базовые свойства файла" : !analyses.auto_iocs ? "Ищем индикаторы в строках" : sample.original_name.toLowerCase().endsWith(".zip") && !analyses.archive_analysis ? "Безопасно распаковываем архив в песочнице" : "Готовим AI-анализ";
-      preparation = `<div class="ai-system-message"><span class="thinking-icon ${["queued", "running"].includes(job.state) ? "active" : ""}">◌</span><div><strong>Подготовка</strong><p>${stage}. Модель получит только краткие результаты проверки.</p></div></div>`;
+      const stage = t(!analyses.static_triage ? "Определяем формат и базовые свойства файла" : !analyses.auto_iocs ? "Ищем индикаторы в строках" : sample.original_name.toLowerCase().endsWith(".zip") && !analyses.archive_analysis ? "Безопасно распаковываем архив в песочнице" : "Готовим AI-анализ");
+      preparation = `<div class="ai-system-message"><span class="thinking-icon ${["queued", "running"].includes(job.state) ? "active" : ""}">◌</span><div><strong>${t("Подготовка")}</strong><p>${stage}. ${t("Модель получит только краткие результаты проверки.")}</p></div></div>`;
     }
-    const title = job.action === "chat" ? "Ваше сообщение" : job.action === "dynamic" ? "AI после песочницы" : "Первичный анализ";
-    return `<article class="ai-chat-turn"><div class="ai-chat-turn-meta">${title} · ${formatDate(job.created_utc)}</div>${preparation}${renderAIChatGroups(groups, job)}${job.error ? `<div class="ai-status-line error"><span>•</span><strong>Ошибка</strong><span>${escapeHtml(job.error.message)}</span></div>` : ""}</article>`;
+    const title = t(job.action === "chat" ? "Ваше сообщение" : job.action === "dynamic" ? "AI после песочницы" : "Первичный анализ");
+    return `<article class="ai-chat-turn"><div class="ai-chat-turn-meta">${title} · ${formatDate(job.created_utc)}</div>${preparation}${renderAIChatGroups(groups, job)}${job.error ? `<div class="ai-status-line error"><span>•</span><strong>${t("Ошибка")}</strong><span>${escapeHtml(tMessage(job.error.message))}</span></div>` : ""}</article>`;
   }).join("");
   state.pendingPermissionIDs = currentPermissionIDs;
   state.pendingPermissionRequests = pendingPermissions.map(({group, job}) => ({jobID:job.id, requestID:group.id}));
-  const pendingMarkup = pendingPermissions.length ? `<div class="ai-pending-permissions"><div class="ai-pending-permissions-title"><div><strong>Нужны разрешения (${pendingPermissions.length})</strong><p>Все ожидающие действия собраны здесь, в конце чата.</p></div><div class="ai-approve-all"><button class="button primary small" data-permission-all>Разрешить все (${pendingPermissions.length})</button><p>Одноразово разрешить перечисленные статические действия и работу в REMnux; файлы на хосте не запускаются.</p></div></div>${pendingPermissions.map(({group, job, index}) => renderAIGroup(group, index, `pending-${job.id}`, job.id)).join("")}</div>` : "";
-  return `<section class="ai-chat"><div class="ai-chat-header"><div><h3>Чат по файлу</h3><p>Спросите о поведении, строках или отчёте. Модель можно сменить ниже.</p></div>${badge(active ? "running" : sessionID ? "ready" : "waiting", statusLabel)}</div><div class="ai-chat-messages" id="ai-chat-messages">${messages || '<div class="ai-system-message"><span class="thinking-icon active">◌</span><div><strong>Анализ начался</strong><p>Сначала соберём базовые данные о файле, затем здесь появится ответ AI.</p></div></div>'}${pendingMarkup}</div><div class="ai-chat-compose"><div class="ai-chat-input-wrap"><textarea id="chat-input" rows="3" maxlength="8000" placeholder="${analysisActive ? "Дождитесь завершения анализа…" : sessionID ? "Спросите о файле…" : "Чат откроется после подготовки"}" ${!sessionID || active || state.chatSending ? "disabled" : ""}>${escapeHtml(state.chatDraft)}</textarea><button class="chat-send-button" data-chat-send="${escapeHtml(sample.sha256)}" aria-label="Отправить сообщение" title="Отправить" ${!sessionID || active || state.chatSending || !state.chatDraft.trim() ? "disabled" : ""}>↑</button></div><div class="ai-chat-composer-footer"><div class="ai-chat-model-controls"><button id="analysis-model" class="chat-model-button" type="button" data-action="model" aria-haspopup="dialog" aria-label="Модель для AI-анализа">Модель</button><button id="analysis-variant" class="chat-model-button" type="button" data-action="variant" aria-haspopup="dialog" aria-label="Уровень рассуждений">Уровень</button><label class="permission-mode-control" title="Ask always — спрашивать о REMnux и host MCP; Ask if needed — REMnux без запросов, host MCP спрашивать; Never ask — REMnux без запросов, host MCP блокировать"><span>Разрешения</span><select id="permission-mode" data-permission-mode aria-label="Режим permission-запросов"><option value="always" ${state.permissionMode === "always" ? "selected" : ""}>Ask always</option><option value="needed" ${state.permissionMode === "needed" ? "selected" : ""}>Ask if needed</option><option value="never" ${state.permissionMode === "never" ? "selected" : ""}>Never ask</option></select></label></div><span id="model-status"></span><span class="ai-chat-hint">Enter — отправить · Shift+Enter — новая строка</span></div></div><button id="chat-scroll-bottom" class="chat-scroll-bottom" data-chat-scroll-bottom aria-label="К последнему сообщению" title="К последнему сообщению" hidden>↓</button></section>`;
+  const pendingMarkup = pendingPermissions.length ? `<div class="ai-pending-permissions"><div class="ai-pending-permissions-title"><div><strong>${t("Нужны разрешения")} (${pendingPermissions.length})</strong><p>${t("Все ожидающие действия собраны здесь, в конце чата.")}</p></div><div class="ai-approve-all"><button class="button primary small" data-permission-all>${t("Разрешить все")} (${pendingPermissions.length})</button><p>${t("Одноразово разрешить перечисленные статические действия и работу в REMnux; файлы на хосте не запускаются.")}</p></div></div>${pendingPermissions.map(({group, job, index}) => renderAIGroup(group, index, `pending-${job.id}`, job.id)).join("")}</div>` : "";
+  return `<section class="ai-chat"><div class="ai-chat-header"><div><h3>${t("Чат по файлу")}</h3><p>${t("Спросите о поведении, строках или отчёте. Модель можно сменить ниже.")}</p></div>${badge(active ? "running" : sessionID ? "ready" : "waiting", statusLabel)}</div><div class="ai-chat-messages" id="ai-chat-messages">${messages || '<div class="ai-system-message"><span class="thinking-icon active">◌</span><div><strong>${t("Анализ начался")}</strong><p>${t("Сначала соберём базовые данные о файле, затем здесь появится ответ AI.")}</p></div></div>'}${pendingMarkup}</div><div class="ai-chat-compose"><div class="ai-chat-input-wrap"><textarea id="chat-input" rows="3" maxlength="8000" placeholder="${analysisActive ? t("Дождитесь завершения анализа…") : sessionID ? t("Спросите о файле…") : t("Чат откроется после подготовки")}" ${!sessionID || active || state.chatSending ? "disabled" : ""}>${escapeHtml(state.chatDraft)}</textarea><button class="chat-send-button" data-chat-send="${escapeHtml(sample.sha256)}" aria-label="${t("Отправить сообщение")}" title="${t("Отправить")}" ${!sessionID || active || state.chatSending || !state.chatDraft.trim() ? "disabled" : ""}>↑</button></div><div class="ai-chat-composer-footer"><div class="ai-chat-model-controls"><button id="analysis-model" class="chat-model-button" type="button" data-action="model" aria-haspopup="dialog" aria-label="${t("Модель для AI-анализа")}">${t("Модель")}</button><button id="analysis-variant" class="chat-model-button" type="button" data-action="variant" aria-haspopup="dialog" aria-label="${t("Уровень рассуждений")}">${t("Уровень")}</button><label class="permission-mode-control" title="${t("Ask always — спрашивать о REMnux и host MCP; Ask if needed — REMnux без запросов, host MCP спрашивать; Never ask — REMnux без запросов, host MCP блокировать")}"><span>${t("Разрешения")}</span><select id="permission-mode" data-permission-mode aria-label="${t("Режим permission-запросов")}"><option value="always" ${state.permissionMode === "always" ? "selected" : ""}>Ask always</option><option value="needed" ${state.permissionMode === "needed" ? "selected" : ""}>Ask if needed</option><option value="never" ${state.permissionMode === "never" ? "selected" : ""}>Never ask</option></select></label></div><span id="model-status"></span><span class="ai-chat-hint">${t("Enter — отправить · Shift+Enter — новая строка")}</span></div></div><button id="chat-scroll-bottom" class="chat-scroll-bottom" data-chat-scroll-bottom aria-label="${t("К последнему сообщению")}" title="${t("К последнему сообщению")}" hidden>↓</button></section>`;
 }
 
 function analysisTracker(sample, caseRecord, jobs) {
@@ -875,19 +918,19 @@ function analysisTracker(sample, caseRecord, jobs) {
   const verdict = sample.verdict || aiAnalysis?.verdict || "";
   const caseActive = !["closed", "archived"].includes(caseRecord.status);
   return `<div class="analysis-focus chat-focus">
-    <button class="text-button analysis-back" data-route="analysis" data-analysis-home>← Все анализы</button>
+    <button class="text-button analysis-back" data-route="analysis" data-analysis-home>${t("← Все анализы")}</button>
     <div class="analysis-file-line">
       <div class="analysis-file-main">
         <h2>${escapeHtml(sample.original_name)}</h2>
-        <p>${formatBytes(sample.size)} · добавлен ${formatDate(sample.acquired_utc)}</p>
-        <div class="analysis-badges">${verdict ? badge(verdict) : ""}${aiAnalysis ? `<span class="muted">AI: ${escapeHtml(aiAnalysis.confidence || "—")}</span>` : ""}<label class="analysis-status-toggle ${caseActive ? "active" : ""}" title="${activeJob ? "Дождитесь завершения анализа" : "Переключить активность анализа"}"><input type="checkbox" data-case-active-toggle ${caseActive ? "checked" : ""} ${activeJob ? "disabled" : ""} aria-label="Анализ активен"><span class="analysis-status-track"><span></span></span><span>${caseActive ? "Активный" : "Неактивный"}</span></label></div>
+        <p>${formatBytes(sample.size)} · ${t("добавлен")} ${formatDate(sample.acquired_utc)}</p>
+        <div class="analysis-badges">${verdict ? badge(verdict) : ""}${aiAnalysis ? `<span class="muted">AI: ${escapeHtml(aiAnalysis.confidence || "—")}</span>` : ""}<label class="analysis-status-toggle ${caseActive ? "active" : ""}" title="${activeJob ? t("Дождитесь завершения анализа") : t("Переключить активность анализа")}"><input type="checkbox" data-case-active-toggle ${caseActive ? "checked" : ""} ${activeJob ? "disabled" : ""} aria-label="${t("Анализ активен")}"><span class="analysis-status-track"><span></span></span><span>${caseActive ? t("Активный") : t("Неактивный")}</span></label></div>
       </div>
       <div class="analysis-primary-actions">
-        ${report.pdf ? `<button class="button small primary" data-artifact-case="${escapeHtml(caseRecord.case_id)}" data-artifact-path="${escapeHtml(report.pdf)}" data-inline="1">Открыть отчёт</button><button class="button small ghost" data-artifact-case="${escapeHtml(caseRecord.case_id)}" data-artifact-path="${escapeHtml(report.pdf)}" data-inline="0">Скачать PDF</button>` : ""}
+        ${report.pdf ? `<button class="button small primary" data-artifact-case="${escapeHtml(caseRecord.case_id)}" data-artifact-path="${escapeHtml(report.pdf)}" data-inline="1">${t("Открыть отчёт")}</button><button class="button small ghost" data-artifact-case="${escapeHtml(caseRecord.case_id)}" data-artifact-path="${escapeHtml(report.pdf)}" data-inline="0">${t("Скачать PDF")}</button>` : ""}
         ${report.docx ? `<button class="button small ghost" data-artifact-case="${escapeHtml(caseRecord.case_id)}" data-artifact-path="${escapeHtml(report.docx)}" data-inline="0">DOCX</button>` : ""}
-        <button class="button small ghost" data-dynamic="${escapeHtml(sample.sha256)}" ${activeJob ? "disabled" : ""}>Песочница</button>
-        <button class="text-button" data-analysis="pipeline" data-sha="${escapeHtml(sample.sha256)}" ${activeJob ? "disabled" : ""}>${aiAnalysis ? "Повторить AI-анализ" : "Запустить AI-анализ"}</button>
-        <button class="text-button danger" data-delete-case="${escapeHtml(caseRecord.case_id)}" data-delete-title="${escapeHtml(sample.original_name)}" ${deleteBlocked ? "disabled" : ""}>Удалить анализ</button>
+        <button class="button small ghost" data-dynamic="${escapeHtml(sample.sha256)}" ${activeJob ? "disabled" : ""}>${t("Песочница")}</button>
+        <button class="text-button" data-analysis="pipeline" data-sha="${escapeHtml(sample.sha256)}" ${activeJob ? "disabled" : ""}>${aiAnalysis ? t("Повторить AI-анализ") : t("Запустить AI-анализ")}</button>
+        <button class="text-button danger" data-delete-case="${escapeHtml(caseRecord.case_id)}" data-delete-title="${escapeHtml(sample.original_name)}" ${deleteBlocked ? "disabled" : ""}>${t("Удалить анализ")}</button>
       </div>
     </div>
     ${swarmControls()}
@@ -907,7 +950,7 @@ function renderAnalysis() {
   if (zone) zone.hidden = active;
   if (listHeader) listHeader.hidden = active;
   const summary = $("#analysis-summary");
-  if (summary) summary.textContent = `Анализов: ${state.cases.length} · Файлов: ${state.samples.length}`;
+  if (summary) summary.textContent = `${t("Анализов")}: ${state.cases.length} · ${t("Файлов")}: ${state.samples.length}`;
   const signature = JSON.stringify([state.cases, state.activeAnalysis, state.caseDataSignature, state.jobs]);
   if (state.casesSignature === signature) return;
   state.casesSignature = signature;
@@ -940,10 +983,10 @@ function renderAnalysis() {
     const caseActive = !["closed", "archived"].includes(record.status);
     const activeJob = state.jobs.some((job) => job.case_id === record.case_id && job.action !== "chat" && ["queued", "running"].includes(job.state));
     const deleteBlocked = state.jobs.some((job) => job.case_id === record.case_id && ["queued", "running"].includes(job.state));
-    return `<article class="case-card" tabindex="0" role="button" data-open-case="${escapeHtml(record.case_id)}" aria-label="Открыть ${escapeHtml(record.case_id)}">
+    return `<article class="case-card" tabindex="0" role="button" data-open-case="${escapeHtml(record.case_id)}" aria-label="${t("Открыть")} ${escapeHtml(record.case_id)}">
       <h3>${escapeHtml(title)}</h3>
       <p class="case-id mono">${escapeHtml(record.case_id)}</p>
-      <div class="case-card-footer"><label class="analysis-status-toggle ${caseActive ? "active" : ""}" title="${activeJob ? "Дождитесь завершения анализа" : "Переключить активность анализа"}"><input type="checkbox" data-case-active-toggle data-case-id="${escapeHtml(record.case_id)}" ${caseActive ? "checked" : ""} ${activeJob ? "disabled" : ""} aria-label="Анализ ${escapeHtml(title)} активен"><span class="analysis-status-track"><span></span></span><span>${caseActive ? "Активный" : "Неактивный"}</span></label><span>${record.sample_count || 0} файл(ов) · ${formatDate(record.updated_utc)}</span><span>→</span><button class="text-button danger" data-delete-case="${escapeHtml(record.case_id)}" data-delete-title="${escapeHtml(title)}" ${deleteBlocked ? "disabled" : ""} title="${deleteBlocked ? "Дождитесь завершения всех задач" : "Удалить анализ"}">Удалить</button></div>
+      <div class="case-card-footer"><label class="analysis-status-toggle ${caseActive ? "active" : ""}" title="${activeJob ? t("Дождитесь завершения анализа") : t("Переключить активность анализа")}"><input type="checkbox" data-case-active-toggle data-case-id="${escapeHtml(record.case_id)}" ${caseActive ? "checked" : ""} ${activeJob ? "disabled" : ""} aria-label="${t("Анализ")} ${escapeHtml(title)} ${t("Активный")}"><span class="analysis-status-track"><span></span></span><span>${caseActive ? t("Активный") : t("Неактивный")}</span></label><span>${record.sample_count || 0} ${t("файл(ов)")} · ${formatDate(record.updated_utc)}</span><span>→</span><button class="text-button danger" data-delete-case="${escapeHtml(record.case_id)}" data-delete-title="${escapeHtml(title)}" ${deleteBlocked ? "disabled" : ""} title="${deleteBlocked ? t("Дождитесь завершения всех задач") : t("Удалить анализ")}">${t("Удалить")}</button></div>
     </article>`;
   }).join("");
 }
@@ -964,7 +1007,7 @@ function renderSamples() {
     return true;
   });
   const reportCount = state.samples.filter((sample) => sample.report_paths?.pdf).length;
-  $("#library-stats").textContent = `Файлов: ${state.samples.length} · С отчётом: ${reportCount}`;
+  $("#library-stats").textContent = `${t("Файлов")}: ${state.samples.length} · ${t("С отчётом")}: ${reportCount}`;
   if (!filtered.length) {
     $("#samples-library").innerHTML = emptyState(state.samples.length ? "Ничего не найдено" : "Здесь пока пусто", state.samples.length ? "Измените поиск или фильтр." : "Загрузите файл на вкладке «Анализы» — он появится здесь.");
     return;
@@ -974,16 +1017,16 @@ function renderSamples() {
     const subtitle = sample.case_title && sample.case_title !== sample.original_name ? sample.case_title : sample.case_id;
     return `<article class="library-card">
       <div class="sample-header"><div class="sample-title"><div class="sample-fingerprint">⬡</div><div><h3>${escapeHtml(sample.original_name)}</h3><p>${escapeHtml(subtitle)}</p></div></div>${badge(sample.verdict)}</div>
-      <div class="hash-row"><span class="hash-value" title="${escapeHtml(sample.sha256)}">${escapeHtml(shortHash(sample.sha256, 24))}</span><button class="copy-button" data-copy="${escapeHtml(sample.sha256)}" title="Копировать SHA-256">⧉</button></div>
-      <div class="sample-meta"><span>Размер <strong>${formatBytes(sample.size)}</strong></span><span>Добавлен <strong>${formatDate(sample.acquired_utc)}</strong></span><span>Запусков <strong>${sample.dynamic_runs?.length || 0}</strong></span></div>
-      <div class="sample-actions"><button class="button small primary" data-open-case="${escapeHtml(sample.case_id)}" data-open-sample="${escapeHtml(sample.sha256)}">Открыть</button>${reports.pdf ? artifactButton(sample.case_id, reports.pdf, "Отчёт", true) : ""}${reports.docx ? artifactButton(sample.case_id, reports.docx, "DOCX") : ""}${reports.markdown ? artifactButton(sample.case_id, reports.markdown, "Markdown") : ""}</div>
+      <div class="hash-row"><span class="hash-value" title="${escapeHtml(sample.sha256)}">${escapeHtml(shortHash(sample.sha256, 24))}</span><button class="copy-button" data-copy="${escapeHtml(sample.sha256)}" title="${t("Копировать SHA-256")}">⧉</button></div>
+      <div class="sample-meta"><span>${t("Размер")} <strong>${formatBytes(sample.size)}</strong></span><span>${t("добавлен")} <strong>${formatDate(sample.acquired_utc)}</strong></span><span>${t("Запусков")} <strong>${sample.dynamic_runs?.length || 0}</strong></span></div>
+      <div class="sample-actions"><button class="button small primary" data-open-case="${escapeHtml(sample.case_id)}" data-open-sample="${escapeHtml(sample.sha256)}">${t("Открыть")}</button>${reports.pdf ? artifactButton(sample.case_id, reports.pdf, "Отчёт", true) : ""}${reports.docx ? artifactButton(sample.case_id, reports.docx, "DOCX") : ""}${reports.markdown ? artifactButton(sample.case_id, reports.markdown, "Markdown") : ""}</div>
     </article>`;
   }).join("");
 }
 
 function artifactButton(caseId, path, label = "Evidence", inline = false) {
   if (!path) return "";
-  return `<button class="button small ghost" data-artifact-case="${escapeHtml(caseId)}" data-artifact-path="${escapeHtml(path)}" data-inline="${inline ? "1" : "0"}">${escapeHtml(label)}</button>`;
+  return `<button class="button small ghost" data-artifact-case="${escapeHtml(caseId)}" data-artifact-path="${escapeHtml(path)}" data-inline="${inline ? "1" : "0"}">${escapeHtml(t(label))}</button>`;
 }
 
 function sampleMarkup(sample, caseId, active) {
@@ -993,18 +1036,18 @@ function sampleMarkup(sample, caseId, active) {
   const runs = sample.dynamic_runs || [];
   const disabled = active ? "disabled" : "";
   return `<article class="sample-card" data-sample="${escapeHtml(sample.sha256)}">
-    <div class="sample-header"><div class="sample-title"><div class="sample-fingerprint">⬡</div><div><h3>${escapeHtml(sample.original_name || "без имени")}</h3><p>${escapeHtml(sample.source_description || "Загруженный файл")}</p></div></div>${badge(verdict)}</div>
-    <div class="hash-row"><span class="hash-value" title="${escapeHtml(sample.sha256)}">${escapeHtml(shortHash(sample.sha256, 24))}</span><button class="copy-button" data-copy="${escapeHtml(sample.sha256)}" title="Копировать SHA-256">⧉</button></div>
-    <div class="sample-meta"><span>Размер <strong>${formatBytes(sample.size)}</strong></span><span>Добавлен <strong>${formatDate(sample.acquired_utc)}</strong></span><span>Уверенность <strong>${escapeHtml(sample.verdict_confidence || "low")}</strong></span></div>
+    <div class="sample-header"><div class="sample-title"><div class="sample-fingerprint">⬡</div><div><h3>${escapeHtml(sample.original_name || t("без имени"))}</h3><p>${escapeHtml(sample.source_description || t("Загруженный файл"))}</p></div></div>${badge(verdict)}</div>
+    <div class="hash-row"><span class="hash-value" title="${escapeHtml(sample.sha256)}">${escapeHtml(shortHash(sample.sha256, 24))}</span><button class="copy-button" data-copy="${escapeHtml(sample.sha256)}" title="${t("Копировать SHA-256")}">⧉</button></div>
+    <div class="sample-meta"><span>${t("Размер")} <strong>${formatBytes(sample.size)}</strong></span><span>${t("добавлен")} <strong>${formatDate(sample.acquired_utc)}</strong></span><span>${t("Уверенность")} <strong>${escapeHtml(sample.verdict_confidence || "low")}</strong></span></div>
     <div class="sample-actions">
-      <button class="button small primary" data-analysis="triage" data-sha="${escapeHtml(sample.sha256)}" ${disabled}>Проверить файл</button>
-      <button class="button small ghost" data-analysis="iocs" data-sha="${escapeHtml(sample.sha256)}" ${disabled}>Индикаторы</button>
-      <button class="button small ghost" data-dynamic="${escapeHtml(sample.sha256)}" ${disabled}>Песочница</button>
-      <button class="button small ghost" data-card="${escapeHtml(sample.sha256)}" ${disabled}>Отчёт</button>
+      <button class="button small primary" data-analysis="triage" data-sha="${escapeHtml(sample.sha256)}" ${disabled}>${t("Проверить файл")}</button>
+      <button class="button small ghost" data-analysis="iocs" data-sha="${escapeHtml(sample.sha256)}" ${disabled}>${t("Индикаторы")}</button>
+      <button class="button small ghost" data-dynamic="${escapeHtml(sample.sha256)}" ${disabled}>${t("Песочница")}</button>
+      <button class="button small ghost" data-card="${escapeHtml(sample.sha256)}" ${disabled}>${t("Отчёт")}</button>
       ${card?.paths?.pdf ? artifactButton(caseId, card.paths.pdf, "Открыть отчёт", true) : ""}
-      ${analyses.static_triage?.path ? artifactButton(caseId, analyses.static_triage.path, "Данные проверки") : ""}
+      ${analyses.static_triage?.path ? artifactButton(caseId, analyses.static_triage.path, t("Данные проверки")) : ""}
     </div>
-    ${runs.length ? `<div class="run-list"><div class="mini-label">ЗАПУСКИ В ПЕСОЧНИЦЕ</div>${runs.slice(-4).reverse().map((run) => `<div class="run-item"><span class="mono">${escapeHtml(run.run_id)}</span>${badge(run.status)}${artifactButton(caseId, run.result_path, "Результат")}</div>`).join("")}</div>` : ""}
+    ${runs.length ? `<div class="run-list"><div class="mini-label">${t("ЗАПУСКИ В ПЕСОЧНИЦЕ")}</div>${runs.slice(-4).reverse().map((run) => `<div class="run-item"><span class="mono">${escapeHtml(run.run_id)}</span>${badge(run.status)}${artifactButton(caseId, run.result_path, t("Результат"))}</div>`).join("")}</div>` : ""}
   </article>`;
 }
 
@@ -1021,14 +1064,14 @@ function renderCase() {
   const active = detail.active_job_count > 0;
   const statuses = {open:"Открыт", in_progress:"В работе", closed:"Закрыт", archived:"В архиве"};
   $("#case-detail").innerHTML = `
-    <button class="text-button case-back" data-route="analysis">← Все анализы</button>
-    <div class="case-header"><div><h2>${escapeHtml(record.title || record.case_id)}</h2><p class="mono">${escapeHtml(record.case_id)}</p><p>Аналитик: ${escapeHtml(record.analyst || "—")} · создан ${formatDate(record.created_utc)}</p></div>
-      <div class="case-actions">${badge(record.status)}<select data-case-status aria-label="Статус анализа">${Object.entries(statuses).map(([value, label]) => `<option value="${value}" ${value === record.status ? "selected" : ""}>${label}</option>`).join("")}</select><button class="button small ghost" data-case-action="verify" ${active ? "disabled" : ""}>Проверить целостность</button><button class="button small ghost" data-case-action="summary" ${active ? "disabled" : ""}>Сводка</button></div></div>
-    ${active ? `<div class="notice">Идёт задача анализа. Изменения временно заблокированы.</div>` : ""}
-    <div class="upload-zone" id="upload-zone" tabindex="0" role="button"><strong>Перетащите файл сюда</strong><span>или нажмите, чтобы выбрать · максимум 256 MiB</span><small id="upload-progress"></small><input id="sample-file" type="file" hidden></div>
-    <div class="panel"><div class="panel-header"><div><h3>Образцы <span class="mono">${samples.length}</span></h3><p>Файл не исполняется на этом компьютере</p></div></div>
+    <button class="text-button case-back" data-route="analysis">${t("← Все анализы")}</button>
+    <div class="case-header"><div><h2>${escapeHtml(record.title || record.case_id)}</h2><p class="mono">${escapeHtml(record.case_id)}</p><p>${t("Аналитик")}: ${escapeHtml(record.analyst || "—")} · ${t("создан")} ${formatDate(record.created_utc)}</p></div>
+      <div class="case-actions">${badge(record.status)}<select data-case-status aria-label="${t("Статус анализа")}">${Object.entries(statuses).map(([value, label]) => `<option value="${value}" ${value === record.status ? "selected" : ""}>${t(label)}</option>`).join("")}</select><button class="button small ghost" data-case-action="verify" ${active ? "disabled" : ""}>${t("Проверить целостность")}</button><button class="button small ghost" data-case-action="summary" ${active ? "disabled" : ""}>${t("Сводка")}</button></div></div>
+    ${active ? `<div class="notice">${t("Идёт задача анализа. Изменения временно заблокированы.")}</div>` : ""}
+    <div class="upload-zone" id="upload-zone" tabindex="0" role="button"><strong>${t("Перетащите файл сюда")}</strong><span>${t("или нажмите, чтобы выбрать · максимум 256 MiB")}</span><small id="upload-progress"></small><input id="sample-file" type="file" hidden></div>
+    <div class="panel"><div class="panel-header"><div><h3>${t("Образцы")} <span class="mono">${samples.length}</span></h3><p>${t("Файл не исполняется на этом компьютере")}</p></div></div>
       <div class="sample-list">${samples.length ? samples.map((sample) => sampleMarkup(sample, record.case_id, active)).join("") : emptyState("Нет образцов", "Загрузите первый файл через область выше.")}</div></div>
-    <div class="panel timeline"><div class="panel-header"><div><h3>История</h3><p>Последние события по образцу</p></div></div>${detail.timeline?.length ? `<div class="table-wrap"><table><thead><tr><th>Время</th><th>Событие</th><th>Описание</th><th>Evidence</th></tr></thead><tbody>${detail.timeline.slice(-12).reverse().map((event) => `<tr><td class="mono">${formatDate(event.timestamp_utc)}</td><td>${escapeHtml(event.event_type)}</td><td>${escapeHtml(event.description)}</td><td class="mono">${escapeHtml(event.evidence_ref || "—")}</td></tr>`).join("")}</tbody></table></div>` : emptyState("История пуста", "События появятся после загрузки и анализа.")}</div>`;
+    <div class="panel timeline"><div class="panel-header"><div><h3>${t("История")}</h3><p>${t("Последние события по образцу")}</p></div></div>${detail.timeline?.length ? `<div class="table-wrap"><table><thead><tr><th>${t("Время")}</th><th>${t("Событие")}</th><th>${t("Описание")}</th><th>Evidence</th></tr></thead><tbody>${detail.timeline.slice(-12).reverse().map((event) => `<tr><td class="mono">${formatDate(event.timestamp_utc)}</td><td>${escapeHtml(event.event_type)}</td><td>${escapeHtml(event.description)}</td><td class="mono">${escapeHtml(event.evidence_ref || "—")}</td></tr>`).join("")}</tbody></table></div>` : emptyState("История пуста", "События появятся после загрузки и анализа.")}</div>`;
   bindUploadZone();
   state.caseRenderedSignature = state.caseDataSignature;
 }
@@ -1049,30 +1092,30 @@ function renderRemnux() {
   const toolCount = Object.values(tools).filter(Boolean).length;
   const toolTotal = Object.keys(tools).length;
   $("#remnux-overview").innerHTML = `
-    <div class="remnux-hero"><div class="remnux-symbol">◇</div><div><h3>Изолированная среда</h3><p>Запуск файлов только внутри REMnux VM. На этом компьютере образец не исполняется.</p></div><div>${badge(isolation, isolation === "enforced" ? "защита включена" : "не подготовлена")}</div></div>
-    <article class="panel"><div class="panel-header"><div><h3>Состояние</h3><p>${check ? `Проверено ${formatDate(latestCheck.finished_utc)}` : "Нажмите «Проверить», чтобы узнать состояние"}</p></div>${check ? badge(check.connected ? "completed" : "failed", check.connected ? "на связи" : "нет связи") : ""}</div>
+    <div class="remnux-hero"><div class="remnux-symbol">◇</div><div><h3>${t("Изолированная среда")}</h3><p>${t("Запуск файлов только внутри REMnux VM. На этом компьютере образец не исполняется.")}</p></div><div>${badge(isolation, isolation === "enforced" ? t("защита включена") : t("не подготовлена"))}</div></div>
+    <article class="panel"><div class="panel-header"><div><h3>${t("Состояние")}</h3><p>${check ? `${t("Проверено")} ${formatDate(latestCheck.finished_utc)}` : t("Нажмите «Проверить», чтобы узнать состояние")}</p></div>${check ? badge(check.connected ? "completed" : "failed", check.connected ? t("на связи") : t("нет связи")) : ""}</div>
       <div class="status-grid">
-        <div><span>Подключение</span><strong>${check ? check.connected ? "есть" : "нет" : "не проверено"}</strong></div>
-        <div><span>Защита сети</span><strong>${isolation === "enforced" ? "включена" : "не настроена"}</strong></div>
-        <div><span>Инструменты</span><strong>${toolTotal ? `${toolCount} из ${toolTotal}` : "не проверены"}</strong></div>
-        <div><span>Запуск PE</span><strong>${check ? check.speakeasy_ok ? "доступен" : "недоступен" : "не проверен"}</strong></div>
+        <div><span>${t("Подключение")}</span><strong>${check ? check.connected ? t("есть") : t("нет") : t("не проверено")}</strong></div>
+        <div><span>${t("Защита сети")}</span><strong>${isolation === "enforced" ? t("включена") : t("не настроена")}</strong></div>
+        <div><span>${t("Инструменты")}</span><strong>${toolTotal ? `${toolCount} / ${toolTotal}` : t("не проверены")}</strong></div>
+        <div><span>${t("Запуск PE")}</span><strong>${check ? check.speakeasy_ok ? t("доступен") : t("недоступен") : t("не проверен")}</strong></div>
       </div>
-      <div class="notice">${isolation === "enforced" ? "Внешняя сеть для запускаемого файла заблокирована." : "Перед запуском нажмите «Подготовить», чтобы включить сетевую защиту."}</div>
+      <div class="notice">${isolation === "enforced" ? t("Внешняя сеть для запускаемого файла заблокирована.") : t("Перед запуском нажмите «Подготовить», чтобы включить сетевую защиту.")}</div>
     </article>
     <details class="advanced-block">
-      <summary>Технические детали</summary>
+      <summary>${t("Технические детали")}</summary>
       <div class="remnux-grid"><div>
         <div class="sample-meta"><span>VM <strong>${escapeHtml(check?.vm_state || "unknown")}</strong></span><span>Sudo <strong>${check ? check.sudo_ok : "—"}</strong></span><span>Speakeasy <strong>${check ? check.speakeasy_ok : "—"}</strong></span><span>Lockdown service <strong>${service === undefined ? "—" : service}</strong></span></div>
-        <div class="panel top-gap"><div class="panel-header"><div><h3>Инструменты VM</h3><p>Доступность через SSH</p></div></div>
+        <div class="panel top-gap"><div class="panel-header"><div><h3>${t("Инструменты VM")}</h3><p>${t("Доступность через SSH")}</p></div></div>
           ${toolTotal ? `<div class="tool-grid">${Object.entries(tools).map(([name, ok]) => `<div class="tool-item ${ok ? "ok" : "missing"}"><span>${escapeHtml(name)}</span></div>`).join("")}</div>` : emptyState("Нет данных", "Выполните проверку песочницы.")}
         </div>
       </div><aside>
-        <div class="panel"><div class="panel-header"><div><h3>Типы запуска</h3><p>Определяются по формату файла</p></div></div><div class="runtime-list">
-          <div class="runtime-item"><strong>ELF</strong><p>Нативный запуск с ограничениями и записью событий.</p></div>
-          <div class="runtime-item"><strong>PE</strong><p>Эмуляция Windows API. Не заменяет настоящую Windows.</p></div>
-          <div class="runtime-item"><strong>Другое</strong><p>Не запускается. Доступен только статический анализ.</p></div>
+        <div class="panel"><div class="panel-header"><div><h3>${t("Типы запуска")}</h3><p>${t("Определяются по формату файла")}</p></div></div><div class="runtime-list">
+          <div class="runtime-item"><strong>ELF</strong><p>${t("Нативный запуск с ограничениями и записью событий.")}</p></div>
+          <div class="runtime-item"><strong>PE</strong><p>${t("Эмуляция Windows API. Не заменяет настоящую Windows.")}</p></div>
+          <div class="runtime-item"><strong>${t("Другое")}</strong><p>${t("Не запускается. Доступен только статический анализ.")}</p></div>
         </div></div>
-        <div class="panel top-gap"><div class="panel-header"><div><h3>Точка восстановления</h3></div></div><div class="notice">MARLEN prepared 2026-12-03<br>Снимок VM не восстанавливается автоматически.</div></div>
+        <div class="panel top-gap"><div class="panel-header"><div><h3>${t("Точка восстановления")}</h3></div></div><div class="notice">MARLEN prepared 2026-12-03<br>${t("Снимок VM не восстанавливается автоматически.")}</div></div>
       </aside></div>
     </details>`;
 }
@@ -1330,7 +1373,7 @@ function appendReportPage(blob, page) {
   const image = document.createElement("img");
   image.className = "pdf-frame";
   image.src = url;
-  image.alt = `Страница ${page} отчёта`;
+  image.alt = `${t("Страница")} ${page} ${t("отчёта")}`;
   $("#report-pages").append(image);
   applyReportZoom();
 }
@@ -1340,11 +1383,11 @@ async function loadReportDocument(caseId, path) {
   if (!dialog.open) dialog.showModal();
   clearReportObjectUrls();
   $("#report-pages").innerHTML = "";
-  $("#report-page-label").textContent = "Загрузка страниц…";
+  $("#report-page-label").textContent = t("Загрузка страниц…");
   const first = await fetchReportPage(caseId, path, 1);
   state.reportPreview = {caseId, path, pageCount:first.pageCount};
   appendReportPage(first.blob, 1);
-  $("#report-page-label").textContent = `${first.pageCount} страниц`;
+  $("#report-page-label").textContent = `${first.pageCount} ${t("страниц")}`;
   for (let page = 2; page <= first.pageCount; page++) {
     const next = await fetchReportPage(caseId, path, page);
     appendReportPage(next.blob, page);
@@ -1401,7 +1444,7 @@ async function createAnalysisFromFile(file) {
   if (!file || state.autoIntake) return;
   state.autoIntake = true;
   const progress = $("#analysis-upload-progress");
-  if (progress) progress.textContent = `Создание анализа из ${file.name}…`;
+  if (progress) progress.textContent = `${t("Создание анализа из")} ${file.name}…`;
   try {
     const analyst = state.currentCase?.case?.analyst || "web-ui";
     const result = await api(`/api/auto-intake?filename=${encodeURIComponent(file.name)}&analyst=${encodeURIComponent(analyst)}`, {
@@ -1415,7 +1458,7 @@ async function createAnalysisFromFile(file) {
     await submitAnalysis("pipeline", result.sample.sha256, {}, {navigateToJobs:false});
   } catch (error) {
     toast("Не удалось создать анализ", "error", error.message);
-    if (progress) progress.textContent = error.message;
+    if (progress) progress.textContent = tMessage(error.message);
   } finally {
     state.autoIntake = false;
   }
@@ -1459,7 +1502,7 @@ function bindUploadZone() {
 
 async function uploadSample(file) {
   const progress = $("#upload-progress");
-  if (progress) progress.textContent = `Загрузка ${file.name} (${formatBytes(file.size)})…`;
+  if (progress) progress.textContent = `${t("Загрузка")} ${file.name} (${formatBytes(file.size)})…`;
   try {
     const analyst = state.currentCase?.case?.analyst || "web-ui";
     const result = await api(`/api/cases/${encodeURIComponent(state.caseId)}/samples?filename=${encodeURIComponent(file.name)}&analyst=${encodeURIComponent(analyst)}&source=${encodeURIComponent("Web UI upload")}`, {
@@ -1469,7 +1512,7 @@ async function uploadSample(file) {
     await refreshAll();
   } catch (error) {
     toast("Ошибка intake", "error", error.message);
-    if (progress) progress.textContent = error.message;
+    if (progress) progress.textContent = tMessage(error.message);
   }
 }
 
@@ -1538,6 +1581,10 @@ async function handleClick(event) {
   if (closer) { $(`#${closer.dataset.close}`).close(); return; }
   const action = event.target.closest("[data-action]");
   if (action?.dataset.action === "refresh") { await refreshAll({quiet:false}); return; }
+  if (action?.dataset.action === "settings") {
+    $("#settings-dialog").showModal();
+    return;
+  }
   if (action?.dataset.action === "model") {
     openModelDialog("coordinator");
     return;
@@ -1553,10 +1600,16 @@ async function handleClick(event) {
   }
   if (action?.dataset.action === "theme") {
     try { await saveThemePreference(state.theme === "dark" ? "light" : "dark", true); }
-    catch (error) { toast("Не удалось сменить тему", "error", error.message); }
+    catch (error) { toast(t("Не удалось сменить тему"), "error", error.message); }
+    return;
+  }
+  if (action?.dataset.action === "language") {
+    try { await saveLanguagePreference(state.language === "en" ? "ru" : "en"); }
+    catch (error) { toast(t("Не удалось сменить язык"), "error", error.message); }
     return;
   }
   if (action?.dataset.action === "workspace") {
+    if ($("#settings-dialog")?.open) $("#settings-dialog").close();
     $("#workspace-input").value = state.overview?.workspace || "";
     $("#workspace-dialog").showModal();
     $("#workspace-input").focus();

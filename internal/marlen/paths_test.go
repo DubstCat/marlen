@@ -39,6 +39,35 @@ func TestResolveAppRootFromExplicitPortableDirectory(t *testing.T) {
 	}
 }
 
+func TestEnsureWorkspaceHarnessConfigSeedsOnce(t *testing.T) {
+	appRoot := t.TempDir()
+	workspace := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(appRoot, "config"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	source := []byte(`{"safety":{"allow_remnux_sample_execution":true}}`)
+	if err := os.WriteFile(filepath.Join(appRoot, "config", "harness.json"), source, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := ensureWorkspaceHarnessConfig(appRoot, workspace); err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(workspace, "config", "harness.json")
+	if got, err := os.ReadFile(target); err != nil || string(got) != string(source) {
+		t.Fatalf("public config was not inherited: %q, %v", got, err)
+	}
+	custom := []byte(`{"safety":{"allow_remnux_sample_execution":false}}`)
+	if err := os.WriteFile(target, custom, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := ensureWorkspaceHarnessConfig(appRoot, workspace); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(target); err != nil || string(got) != string(custom) {
+		t.Fatalf("existing workspace config was overwritten: %q, %v", got, err)
+	}
+}
+
 func TestWorkspacePreferenceRoundTrip(t *testing.T) {
 	root := t.TempDir()
 	workspace := filepath.Join(root, "workspace with spaces")
