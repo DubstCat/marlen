@@ -38,7 +38,7 @@ func ResolveAppRoot(explicit, cwd string) (string, error) {
 			return absolute, nil
 		}
 	}
-	return "", errors.New("не найден каталог приложения MARLEN (harness.py и sidecar/index.mjs); используйте --app-root или MARLEN_APP_ROOT")
+	return "", errors.New("MARLEN application directory not found (harness.py and sidecar/index.mjs); use --app-root or MARLEN_APP_ROOT")
 }
 
 func marlenConfigPath(appRoot, name string) string {

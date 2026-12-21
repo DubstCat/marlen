@@ -68,7 +68,7 @@ func (m *JobManager) restore() {
 		if job.State == "queued" || job.State == "running" {
 			job.State = "failed"
 			job.FinishedUTC = time.Now().UTC()
-			job.Error = &JobError{Type: "server_restarted", Message: "UI был перезапущен до завершения задачи. Повторите операцию с той же выбранной моделью."}
+			job.Error = &JobError{Type: "server_restarted", Message: "The UI restarted before the task completed. Retry the operation with the same selected model."}
 		}
 		m.jobs[job.ID] = job
 	}
@@ -323,7 +323,7 @@ func (m *JobManager) TrySubmitChat(caseID, sha, sessionID, message string, fn fu
 	for _, existing := range m.jobs {
 		if existing.Action == "chat" && existing.CaseID == caseID && existing.SampleSHA256 == sha && (existing.State == "queued" || existing.State == "running") {
 			m.mu.Unlock()
-			return nil, fmt.Errorf("предыдущее сообщение ещё обрабатывается")
+			return nil, fmt.Errorf("the previous message is still being processed")
 		}
 	}
 	job := &Job{ID: randomID(), Action: "chat", Label: "AI chat " + sha[:min(12, len(sha))], CaseID: caseID, SampleSHA256: sha, SessionID: sessionID, State: "queued", CreatedUTC: time.Now().UTC()}

@@ -1,59 +1,59 @@
-# Динамический анализ
+# Dynamic analysis
 
-## Автоматический REMnux workflow
+## Automated REMnux workflow
 
-1. Зарегистрируйте образец и выполните static triage.
-2. Проверьте чистый snapshot VM, SSH и isolation:
+1. Register the sample and perform static triage.
+2. Verify the clean VM snapshot, SSH, and isolation:
 
    ```powershell
    python harness.py remnux-check
    python harness.py remnux-prepare
    ```
 
-3. Сформулируйте гипотезу и явно подтвердите запуск:
+3. Formulate a hypothesis and explicitly confirm execution:
 
    ```powershell
    python harness.py dynamic-remnux CASE-001 <sha256> `
      --execute-in-remnux --runtime auto --timeout 60 `
-     --verdict unknown --analyst "Имя"
+     --verdict unknown --analyst "Name"
    ```
 
-4. Изучите первичные Evidence в `artifacts/dynamic/<sha256>/<run-id>`, затем карточку в `report/<sha256>`.
-5. Не делайте clean verdict по отсутствию активности: возможны anti-analysis, недостающие зависимости, слишком короткий timeout или неподходящий runtime.
+4. Review the primary Evidence in `artifacts/dynamic/<sha256>/<run-id>`, then the card in `report/<sha256>`.
+5. Do not issue a clean verdict based on a lack of activity: anti-analysis, missing dependencies, an excessively short timeout, or an unsuitable runtime are possible.
 
-В Go Web UI модель может вызвать offer-only `marlen_dynamic_analysis`, после чего в чате появляется кнопка «Динамический анализ». Сам вызов ничего не запускает: пользователь обязан открыть кнопкой стандартный dialog, отметить isolated VM и ввести `EXECUTE_IN_REMNUX`. Во время выполнения чат показывает server-side этапы validation/connection/upload/execute/download/cleanup/card. Итоговая карточка содержит runtime, exit, isolation, execution flags, Speakeasy summary и ссылки на Evidence; `--progress-json` предназначен для машинного NDJSON-моста Go, а не для выполнения другого сценария.
+In the Go Web UI, the model can invoke the offer-only `marlen_dynamic_analysis`, after which a “Dynamic analysis” button appears in the chat. The invocation itself launches nothing: the user must use the button to open the standard dialog, check isolated VM, and enter `EXECUTE_IN_REMNUX`. During execution, the chat displays the server-side validation/connection/upload/execute/download/cleanup/card stages. The final card contains the runtime, exit, isolation, execution flags, Speakeasy summary, and links to Evidence; `--progress-json` is intended for the Go machine-readable NDJSON bridge, not for executing a different scenario.
 
-Подробности изоляции и recovery — `remnux.md`.
+For isolation and recovery details, see `remnux.md`.
 
 ## Native ELF
 
-`runtime=native` запускает ELF как процесс Linux от отдельного непривилегированного UID. `strace` показывает host-side syscalls, PCAP — фактические пакеты в рамках разрешённой изолированной сети. Loopback разрешён для контролируемых сервисов, новые внешние соединения блокируются.
+`runtime=native` executes the ELF as a Linux process under a separate unprivileged UID. `strace` records syscalls made in the guest VM, while PCAP shows actual packets within the permitted isolated network. Loopback is allowed for controlled services; new external connections are blocked.
 
-## Windows PE через Speakeasy
+## Windows PE through Speakeasy
 
-`runtime=speakeasy` не запускает PE как процесс настоящей Windows. Это эмуляция инструкций и Windows API:
+`runtime=speakeasy` does not execute the PE as a process on a real Windows system. It emulates instructions and the Windows API:
 
-- `speakeasy-report.json` — основной Evidence эмулированных API;
-- `strace.log` — действия самого эмулятора на Linux, не эквивалент Windows syscall trace;
-- `filesystem.json` и dropped files — только покрытые эмулятором/рабочим каталогом изменения;
-- `unsupported_api`, unmapped memory, ошибки эмуляции и раннее завершение ограничивают выводы.
+- `speakeasy-report.json` — primary Evidence of emulated APIs;
+- `strace.log` — actions of the emulator itself on Linux, not equivalent to a Windows syscall trace;
+- `filesystem.json` and dropped files — only changes covered by the emulator/working directory;
+- `unsupported_api`, unmapped memory, emulation errors, and early termination limit the conclusions.
 
-Для persistence, драйверов, реестра реальной Windows, UAC, Windows services, browser credential theft и полноценного C2 требуется отдельная одноразовая Windows victim VM. Не переносите отсутствие поведения в Speakeasy на реальную Windows без оговорки.
+Persistence, drivers, the real Windows registry, UAC, Windows services, browser credential theft, and full-featured C2 require a separate disposable Windows victim VM. Do not extrapolate the absence of behavior in Speakeasy to real Windows without qualification.
 
-## Ручной сценарий в другой VM
+## Manual scenario in another VM
 
-Если используется не REMnux backend, создайте `artifacts/dynamic/<run-id>/run.json` из `run-template.json`. Зафиксируйте VM/snapshot, ОС, сеть, мониторинг, разрешённые действия, timeout и stop criteria. Отключите shared folders, clipboard, drag-and-drop и личные аккаунты. Не используйте реальный Internet по умолчанию.
+If a backend other than REMnux is used, create `artifacts/dynamic/<run-id>/run.json` from `run-template.json`. Record the VM/snapshot, OS, network, monitoring, permitted actions, timeout, and stop criteria. Disable shared folders, clipboard, drag-and-drop, and personal accounts. Do not use the real Internet by default.
 
-## После запуска
+## After execution
 
-1. Остановите сценарий по критериям и завершите процессы образца.
-2. Вычислите SHA-256 Evidence и зарегистрируйте пути в `evidence/evidence.csv` при необходимости.
-3. Опишите потери данных: фильтры, timeout, `download_skipped`, неподдержанные API, отсутствие пакетов и покрытие файловой системы.
-4. Верните victim VM к чистому snapshot после проверки экспорта Evidence. Подготовленный REMnux baseline сохраняет sandbox user, а `malre-lockdown.service` восстанавливает firewall при загрузке; run-каталоги backend удаляет после проверенного скачивания.
+1. Stop the scenario according to the criteria and terminate the sample processes.
+2. Compute SHA-256 hashes of the Evidence and register paths in `evidence/evidence.csv` as needed.
+3. Describe data losses: filters, timeout, `download_skipped`, unsupported APIs, missing packets, and filesystem coverage.
+4. Restore the victim VM to a clean snapshot after verifying the Evidence export. The prepared REMnux baseline retains the sandbox user, and `malre-lockdown.service` restores the firewall at boot; the backend deletes run directories after a verified download.
 
-## Формулировки
+## Wording
 
-- «В run-id … наблюдался syscall/API/пакет …» — observation.
-- «Вероятно, это persistence/C2 …» — inference с уверенностью и основанием.
-- «Не наблюдалось в этом 60-секундном Speakeasy run с unsupported API X» — корректный bounded negative.
-- «C2 отсутствует» без ограничений — некорректно.
+- “In run-id …, syscall/API/packet … was observed” — observation.
+- “This is likely persistence/C2 …” — inference with confidence and rationale.
+- “Not observed in this 60-second Speakeasy run with unsupported API X” — a valid bounded negative.
+- “C2 is absent” without qualifications — invalid.

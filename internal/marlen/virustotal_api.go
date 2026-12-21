@@ -34,7 +34,7 @@ func (s *Server) virusTotal(writer http.ResponseWriter, request *http.Request) e
 		return s.lookupVirusTotal(writer, request, payload.CaseID, payload.Sample, true)
 	case "lookup":
 		if s.jobs.ActiveCount(payload.CaseID) > 0 {
-			return &APIError{Status: 409, Message: "Дождитесь завершения текущего анализа перед повторным VirusTotal lookup"}
+			return &APIError{Status: 409, Message: "Wait for the current analysis to finish before repeating the VirusTotal lookup"}
 		}
 		return s.lookupVirusTotal(writer, request, payload.CaseID, payload.Sample, false)
 	default:
@@ -44,7 +44,7 @@ func (s *Server) virusTotal(writer http.ResponseWriter, request *http.Request) e
 
 func (s *Server) lookupVirusTotal(writer http.ResponseWriter, request *http.Request, caseID, reference string, saved bool) error {
 	if !validCaseID(caseID) || strings.TrimSpace(reference) == "" {
-		return &APIError{Status: 400, Message: "Укажите анализ и образец"}
+		return &APIError{Status: 400, Message: "Specify an analysis and sample"}
 	}
 	manifest, err := s.legacy.loadCase(caseID)
 	if err != nil {

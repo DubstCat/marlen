@@ -1,90 +1,90 @@
-# MARLEN — локальная Web UI
+# MARLEN — Local Web UI
 
-## Запуск
+## Running
 
-Доступны два режима: Go Web UI через браузер (`go run ./cmd/marlen --no-browser`) и Electron desktop (`npm --prefix desktop start`). Electron использует тот же Go backend на случайном loopback-порту, sandboxed renderer и отдельный AppImage через `npm --prefix desktop run build:appimage`.
+Two modes are available: Go Web UI through a browser (`go run ./cmd/marlen --no-browser`) and Electron desktop (`npm --prefix desktop start`). Electron uses the same Go backend on a random loopback port, a sandboxed renderer, and a separate AppImage through `npm --prefix desktop run build:appimage`.
 
-## Запуск
+## Running
 
 ```powershell
 go run ./cmd/marlen --no-browser
 ```
 
-Go-команда запускает панель на `127.0.0.1:8765` (или другом выбранном порту), печатает URL со случайным access token и открывает браузер, если убрать `--no-browser`. Для альтернативного порта:
+The Go command starts the dashboard on `127.0.0.1:8765` (or another selected port), prints a URL with a random access token, and opens the browser if `--no-browser` is omitted. For an alternative port:
 
 ```powershell
 go run ./cmd/marlen --port 0 --no-browser
 ```
 
-Остановка — `Ctrl+C`. Токен действует до остановки процесса; при следующем запуске создаётся новый. Разрешены только loopback hosts: `127.0.0.1`, `localhost`, `::1`. Не используйте `0.0.0.0` и не публикуйте панель через port forwarding.
+Stop with `Ctrl+C`. The token remains valid until the process stops; a new one is created on the next launch. Only loopback hosts are allowed: `127.0.0.1`, `localhost`, `::1`. Do not use `0.0.0.0` or expose the dashboard through port forwarding.
 
-## Возможности
+## Features
 
-- **Настройки приложения:** кнопка с шестерёнкой в sidebar открывает отдельный dialog с выбором workspace, светлой/тёмной темы и языка. Настройки сохраняются в `MARLEN_CONFIG_HOME` или `%LOCALAPPDATA%\MARLEN\config`, а не в Program Files. REMnux prepare никогда не запускается автоматически.
-- **Язык интерфейса:** кнопка `EN/RU` в окне настроек переключает русский и английский UI без перезапуска. Выбор сохраняется в `language` пользовательского `ui.local.json`, включая Electron со случайным loopback-портом. Evidence, имена образцов и ответы модели не переводятся автоматически.
+- **Application settings:** the gear button in the sidebar opens a separate dialog for workspace, light/dark theme, and language selection. Settings are saved in `MARLEN_CONFIG_HOME` or `%LOCALAPPDATA%\MARLEN\config`, not in Program Files. REMnux prepare never starts automatically.
+- **Interface language:** the `EN/RU` button in the settings dialog switches between Russian and English without a restart. The selection is saved as `language` in the user's `ui.local.json`, including Electron with a random loopback port. Evidence, sample names, and model responses are not translated automatically.
 
-- **Workspace:** кнопка в sidebar принимает абсолютный путь Windows/Linux, создаёт отсутствующую папку и сохраняет выбор. Переключение запрещено при активных jobs; существующие кейсы и шаблоны не перезаписываются.
-- **Анализы:** одна страница со списком исследований и областью загрузки; открытие анализа показывает файл, этапы и чат. Автоматический ID, смена статуса, verify и summary. Карточки сортируются по `created_utc` с детерминированным tie-breaker, поэтому смена статуса не меняет их позицию. Переключатель **«Активный / Неактивный»** в карточке файла и в каждой карточке списка «Мои анализы» сохраняет `open`/`closed` через backend и блокируется во время активной задачи. Нажатие на toggle не открывает карточку. Кнопка **«Удалить»** требует ввода точного case ID, блокируется при любой активной задаче/чате и перемещает весь кейс без изменения содержимого в `quarantine/deleted-cases/<case-id>-<unique>`.
-- **Настройки до анализа:** панель над загрузкой позволяет до создания кейса выбрать coordinator model, reasoning variant, Swarm и worker model. Контролы используют тот же state/localStorage, что и чат внутри анализа.
-- **Auto-intake:** drag-and-drop на страницу «Анализы» создаёт ID `CASE-YYYYMMDD-HHMMSS-xxxxxx`, использует имя файла как название и сразу запускает базовый triage + статический анализ + OpenCode AI-анализ.
-- **Выбор модели:** единый OpenCode-style dialog с поиском и группировкой по провайдерам используется для обеих ролей. Настройки показывают одинаковые карточки `Coordinator → Workers`, компактный accessible switch и понятные описания; reasoning variants предлагаются только coordinator. Модель и reasoning применяются к следующему сообщению через явный `session.switchModel` или к новому анализу. Выбор сохраняется в `localStorage`; недоступная модель не заменяется автоматически. По умолчанию для нового браузера используется `kimi-code-plan-cn/k3.1-pro-highspeed` с `high`, поддерживающая streaming reasoning и read-only tools; ошибки provider/429 показываются как ошибки, а не `unknown`.
-- **Chat-centric анализ:** основная страница — единая беседа, без отдельной ленты этапов и второго AI-окна. Дешёвые scripts сначала собирают triage/IOC/ZIP Evidence, затем появляются сворачиваемые технические детали, обычный текстовый ответ без verdict-бейджей и карточка готового отчёта.
-- **Минимум данных:** только имя файла, этапы и действия с отчётом; хеши, энтропия и служебные метрики на основном экране не выводятся.
-- **Отчёты:** просмотр PDF и скачивание PDF/DOCX на том же экране; в библиотеке также доступны Markdown/JSON. Для ZIP предметом отчёта становится содержимое из recursive/archive Evidence, а внешний контейнер сохраняется только для provenance.
-- **VirusTotal в чате:** pipeline первым этапом проверяет SHA-256 в VirusTotal API v3 и показывает результат прямо в чате: детекты, возможное семейство и engine details. Отдельного окна нет. Ключ задаётся через `MARLEN_VIRUSTOTAL_API_KEY`, Git-ignored `config/virustotal.local.json` или кнопку **«Сохранить ключ»** прямо в VT-карточке чата; после сохранения lookup обновляется сразу, если pipeline завершён, иначе выполняется при следующем запуске. При его отсутствии локальный анализ продолжается. Результат включается в AI prompt как внешний контекст, а не самостоятельное доказательство. Подробности — `docs/virustotal.md`.
-- **Образцы:** общая библиотека файлов и отчётов с поиском и фильтрами по вердикту.
-- **Intake внутри существующего анализа:** drag-and-drop или file picker, streaming upload через quarantine, SHA-256 provenance.
-- **Static:** triage, извлечение IOC-кандидатов и автоматическая карточка.
-- **Dynamic REMnux:** runtime, timeout, verdict, confidence, отдельное acknowledgement и точная фраза `EXECUTE_IN_REMNUX`.
-- **Песочница:** понятное состояние подключения и сетевой защиты; live SSH/sudo/tool inventory, Speakeasy и lockdown service status спрятаны в «Технические детали»; отдельная prepare-операция.
-- **Карточки:** выбор verdict/confidence/обоснования, PDF viewer в dialog, скачивание JSON Evidence.
-- **Фоновые операции:** состояние отображается непосредственно в этапах анализа и на странице Sandbox; отдельной вкладки задач нет.
-- **Единый AI transcript:** стартовый pipeline и последующие сообщения отображаются хронологически в одном OpenCode-style чате. Ответы и reasoning разделяются по `sessionID + assistantMessageID + ordinal`, поэтому parallel workers не смешивают текст. Основной ответ показывается перед техническими деталями, а при потере terminal event итог восстанавливается из `job.result`. Reasoning и ответ обновляются в реальном времени через authenticated NDJSON stream, без ожидания terminal state; REST polling используется только как fallback. Reasoning, tool calls и завершённые permission cards собираются в один блок «Детали работы»; ожидающее разрешение остаётся отдельно и не показывает SHA-256. Раскрытие блоков и scroll сохраняются при polling; завершённые события восстанавливаются после restart из локального job journal.
-- **Сообщения во время работы:** после создания AI-сессии можно писать с той же моделью. Сообщения используют `queue`, чтобы не испортить JSON verdict; события ответа коррелируются по inboxID. Draft, focus/caret и chat scroll сохраняются при streaming updates. Auto-scroll срабатывает только если перед событием viewport был в пределах 64 px от низа; при чтении выше позиция не меняется, а плавающая кнопка `↓` возвращает к последнему сообщению.
-- **Разрешения всегда внизу:** все ожидающие permission-запросы из любых tool calls и сообщений собираются в один блок «Нужны разрешения (N)» после последнего сообщения. Кнопка «Разрешить все» применяет `once` к каждому текущему запросу и сопровождается кратким пояснением; постоянного blanket allow нет. Статический REA разрешён во всех режимах, execute/debug/run остаются deny. При появлении нового запроса чат один раз прокручивается к нему; завершённые разрешения остаются в свёрнутых деталях работы.
-- **Markdown и плавность:** ответы модели безопасно рендерятся как заголовки, списки, bold/italic, code, цитаты и pre без raw HTML или кликабельных IOC. Небольшие анимации карточек/dialogs и hover-состояния отключаются через `prefers-reduced-motion`.
-- **AI Python и MCP approval:** отдельный SHA-256 в permission card не выводится; source preview остаётся доступен для ручной проверки. В `Ask if needed`/`Never ask` REMnux permissions применяются автоматически, static REA разрешён во всех режимах, host Ghidra спрашивает или блокируется согласно режиму. Кнопки once/reject проходят server-side case/session validation. При отказе код не передаётся в VM; отказ отображается как решение пользователя, не как model fallback.
+- **Workspace:** the sidebar button accepts an absolute Windows/Linux path, creates the folder if missing, and saves the selection. Switching is prohibited while jobs are active; existing cases and templates are not overwritten.
+- **Analyses:** a single page with a list of investigations and an upload area; opening an analysis shows the file, stages, and chat. Automatic ID, status changes, verify, and summary. Cards are sorted by `created_utc` with a deterministic tie-breaker, so a status change does not change their position. The **“Active / Inactive”** toggle in the file card and in each “My Analyses” list card saves `open`/`closed` through the backend and is disabled during an active job. Clicking the toggle does not open the card. The **“Delete”** button requires the exact case ID to be entered, is disabled during any active job/chat, and moves the entire case without changing its contents to `quarantine/deleted-cases/<case-id>-<unique>`.
+- **Pre-analysis settings:** the panel above the upload area allows the coordinator model, reasoning variant, Swarm, and worker model to be selected before the case is created. The controls use the same state/localStorage as the chat inside the analysis.
+- **Auto-intake:** drag-and-drop onto the “Analyses” page creates the ID `CASE-YYYYMMDD-HHMMSS-xxxxxx`, uses the filename as the title, and immediately starts basic triage + static analysis + OpenCode AI analysis.
+- **Model selection:** a single OpenCode-style dialog with search and provider grouping is used for both roles. Settings display identical `Coordinator → Workers` cards, a compact accessible switch, and clear descriptions; reasoning variants are offered only for the coordinator. The model and reasoning apply to the next message through an explicit `session.switchModel` or to a new analysis. The selection is saved in `localStorage`; an unavailable model is not replaced automatically. The default for a new browser is `kimi-code-plan-cn/k3.1-pro-highspeed` with `high`, which supports streaming reasoning and read-only tools; provider/429 errors are shown as errors, not `unknown`.
+- **Chat-centric analysis:** the main page is a single conversation, without a separate stage feed or second AI window. Lightweight scripts first collect triage/IOC/ZIP Evidence, followed by collapsible technical details, a normal text response without verdict badges, and a completed-report card.
+- **Minimal data:** only the filename, stages, and report actions; hashes, entropy, and operational metrics are not displayed on the main screen.
+- **Reports:** PDF preview and PDF/DOCX download on the same screen; Markdown/JSON are also available in the library. For ZIP, the report subject is the content from recursive/archive Evidence, while the outer container is retained only for provenance.
+- **VirusTotal in chat:** as its first stage, the pipeline checks the SHA-256 in VirusTotal API v3 and displays the result directly in chat: detections, possible family, and engine details. There is no separate window. The key is set through `MARLEN_VIRUSTOTAL_API_KEY`, Git-ignored `config/virustotal.local.json`, or the **“Save Key”** button directly in the chat's VT card; after it is saved, the lookup is refreshed immediately if the pipeline has finished, or otherwise performed on the next run. Without a key, local analysis continues. The result is included in the AI prompt as external context, not independent evidence. Details are in `docs/virustotal.md`.
+- **Samples:** a shared library of files and reports with search and verdict filters.
+- **Intake within an existing analysis:** drag-and-drop or file picker, streaming upload through quarantine, and SHA-256 provenance.
+- **Static:** triage, IOC candidate extraction, and automatic card generation.
+- **Dynamic REMnux:** runtime, timeout, verdict, confidence, a separate acknowledgment, and the exact phrase `EXECUTE_IN_REMNUX`.
+- **Sandbox:** clear connection and network-protection status; live SSH/sudo/tool inventory, Speakeasy, and lockdown service status are hidden under “Technical Details”; a separate prepare operation.
+- **Cards:** verdict/confidence/rationale selection, PDF viewer in a dialog, and JSON Evidence download.
+- **Background operations:** status is displayed directly in the analysis stages and on the Sandbox page; there is no separate jobs tab.
+- **Unified AI transcript:** the initial pipeline and subsequent messages are displayed chronologically in one OpenCode-style chat. Responses and reasoning are separated by `sessionID + assistantMessageID + ordinal`, so parallel workers do not mix text. The main response is shown before the technical details, and if a terminal event is lost, the result is restored from `job.result`. Reasoning and responses update in real time through an authenticated NDJSON stream, without waiting for the terminal state; REST polling is used only as a fallback. Reasoning, tool calls, and completed permission cards are grouped into one “Work Details” block; a pending permission remains separate and does not display the SHA-256. Block expansion and scroll position are preserved during polling; completed events are restored after a restart from the local job journal.
+- **Messages during processing:** after the AI session is created, messages can be sent with the same model. Messages use `queue` to avoid corrupting the JSON verdict; response events are correlated by inboxID. Draft, focus/caret, and chat scroll are preserved during streaming updates. Auto-scroll occurs only if the viewport was within 64 px of the bottom before the event; when reading higher up, the position does not change, and the floating `↓` button returns to the latest message.
+- **Permissions always at the bottom:** all pending permission requests from any tool calls and messages are grouped into one “Permissions Required (N)” block after the last message. The “Allow All” button applies `once` to every current request and is accompanied by a brief explanation; there is no permanent blanket allow. Static REA is allowed in all modes, while execute/debug/run remain denied. When a new request appears, the chat scrolls to it once; completed permissions remain in the collapsed work details.
+- **Markdown and smooth interactions:** model responses are safely rendered as headings, lists, bold/italic, code, quotes, and pre without raw HTML or clickable IOCs. Small card/dialog animations and hover states are disabled through `prefers-reduced-motion`.
+- **AI Python and MCP approval:** a separate SHA-256 is not displayed in the permission card; the source preview remains available for manual review. In `Ask if needed`/`Never ask`, REMnux permissions are applied automatically, static REA is allowed in all modes, and host Ghidra prompts or is blocked according to the mode. The once/reject buttons undergo server-side case/session validation. On rejection, code is not transferred to the VM; the rejection is displayed as a user decision, not a model fallback.
 
-## Хранение и модель выполнения
+## Storage and Execution Model
 
-Образцы остаются в `cases/<auto-id>/samples/original/<sha256>.bin`, а карточки — в `cases/<auto-id>/report/<sha256>/Отчёт.pdf` или `Карточка ВПО.pdf`. Удалённые из активного списка кейсы сохраняются в `quarantine/deleted-cases/`; окончательное удаление из корзины выполняется только отдельной ручной операцией по локальной политике. Это пути внутри workspace; вкладка «Образцы» собирает их в единую библиотеку, но не дублирует бинарные файлы. Исходный `samples/original` через UI не скачивается.
+Samples remain in `cases/<auto-id>/samples/original/<sha256>.bin`, and cards remain in `cases/<auto-id>/report/<sha256>/Отчёт.pdf` or `Карточка ВПО.pdf`. Cases removed from the active list are retained in `quarantine/deleted-cases/`; final deletion from the trash is performed only as a separate manual operation according to local policy. These are paths within the workspace; the “Samples” tab gathers them into a single library but does not duplicate the binary files. The source `samples/original` cannot be downloaded through the UI.
 
-Case-mutating jobs используют последовательный worker. Chat-jobs выполняются независимо и не блокируются длительным pipeline. Dynamic/archive/prepare/AI Python дополнительно используют общую OS-backed `config/remnux-run.lock`, включая вызовы из OpenCode plugin вне Go process. Пока у кейса есть активная задача, analysis, upload и status change для него возвращают `409 Conflict`. Чтение dashboard, jobs и существующих Evidence остаётся доступным.
+Case-mutating jobs use a sequential worker. Chat jobs run independently and are not blocked by a long pipeline. Dynamic/archive/prepare/AI Python additionally use the shared OS-backed `config/remnux-run.lock`, including calls from the OpenCode plugin outside the Go process. While a case has an active job, analysis, upload, and status changes for it return `409 Conflict`. Reading the dashboard, jobs, and existing Evidence remains available.
 
-Go UI сохраняет snapshots в `logs/go-ui-jobs.jsonl`, включая session control и chat events. Завершённые jobs восстанавливаются после restart; stale queued/running помечаются `server_restarted`. Сами кейсы, `case.json`, Evidence и отчёты от перезапуска UI не зависят. Python Web UI по-прежнему использует отдельный `logs/ui-jobs.jsonl`.
+The Go UI saves snapshots in `logs/go-ui-jobs.jsonl`, including session control and chat events. Completed jobs are restored after a restart; stale queued/running jobs are marked `server_restarted`. The cases themselves, `case.json`, Evidence, and reports are unaffected by a UI restart. The Python Web UI still uses the separate `logs/ui-jobs.jsonl`.
 
-## Безопасность
+## Security
 
-- Каждый API-запрос требует `X-Malre-Token` или Bearer token.
-- Проверяются `Host` и, для browser mutations, `Origin`.
-- Нет внешних CDN, web fonts, analytics или third-party scripts.
-- CSP запрещает inline scripts/styles и `object`; PDF iframe разрешён только через `blob:` и same-origin PDF response.
-- Query с bootstrap token удаляется из адресной строки; token хранится в `sessionStorage` текущего localhost origin.
-- Artifact downloads используют authenticated fetch, поэтому token не попадает в PDF/Evidence URL.
-- Разрешены только пути `report/`, `artifacts/`, `iocs/`, `evidence/` внутри кейса. Проверяется resolved path и запрещаются traversal/symlink escapes.
-- `samples/original` через UI не скачивается. Inline preview доступен только для PDF из `report/`.
-- HTTP query strings, включая bootstrap token, не пишутся в server log.
-- Имена образцов, ошибки и метаданные экранируются при рендере; IOC не становятся активными ссылками.
+- Every API request requires `X-Malre-Token` or a Bearer token.
+- `Host` and, for browser mutations, `Origin` are validated.
+- There are no external CDNs, web fonts, analytics, or third-party scripts.
+- CSP prohibits inline scripts/styles and `object`; a PDF iframe is allowed only through `blob:` and a same-origin PDF response.
+- The query with the bootstrap token is removed from the address bar; the token is stored in the current localhost origin's `sessionStorage`.
+- Artifact downloads use authenticated fetch, so the token does not appear in PDF/Evidence URLs.
+- Only `report/`, `artifacts/`, `iocs/`, and `evidence/` paths within the case are allowed. The resolved path is validated, and traversal/symlink escapes are prohibited.
+- `samples/original` cannot be downloaded through the UI. Inline preview is available only for PDFs from `report/`.
+- HTTP query strings, including the bootstrap token, are not written to the server log.
+- Sample names, errors, and metadata are escaped during rendering; IOCs do not become active links.
 
-## Dynamic confirmation
+## Dynamic Confirmation
 
-Кнопка Dynamic REMnux не запускает файл сразу. Нужно:
+The Dynamic REMnux button does not execute the file immediately. You must:
 
-1. Подтвердить понимание запуска только в REMnux VM.
-2. Ввести `EXECUTE_IN_REMNUX`.
-3. При необходимости выбрать runtime/timeout и verdict.
+1. Acknowledge that execution will occur only in the REMnux VM.
+2. Enter `EXECUTE_IN_REMNUX`.
+3. If necessary, select the runtime/timeout and verdict.
 
-Server повторно проверяет оба условия — скрытие кнопки или ручной `fetch` без подтверждения не обходит guard. Host execution отсутствует и через UI, и через CLI.
+The server rechecks both conditions—hiding the button or a manual `fetch` without confirmation does not bypass the guard. Host execution is unavailable through both the UI and CLI.
 
-## Просмотр отчёта
+## Viewing Reports
 
-PDF больше не зависит от встроенного Chromium PDF viewer, который мог показывать пустой экран. Go endpoint `/api/report-preview` вызывает `tools/render_pdf.py`, кэширует PNG-страницы рядом с отчётом и возвращает их по одной с `X-Page-Count`. UI загружает все страницы и показывает их непрерывной вертикальной лентой без «Вперёд/Назад», с масштабом 50–300% (кнопки `−`, `+`, «По размеру»), zoom колёсиком относительно курсора и перемещением документа перетаскиванием левой кнопкой мыши. Рендер доступен только для PDF внутри `report/`, с той же token auth и path validation. Blob PNG разрешён через `img-src ... blob:`; при закрытии dialog blob URL освобождается.
+PDF no longer depends on the built-in Chromium PDF viewer, which could display a blank screen. The Go endpoint `/api/report-preview` invokes `tools/render_pdf.py`, caches PNG pages next to the report, and returns them one at a time with `X-Page-Count`. The UI loads all pages and displays them as a continuous vertical feed without “Forward/Back”, with 50–300% zoom (the `−`, `+`, and “Fit” buttons), wheel zoom relative to the cursor, and document panning by dragging with the left mouse button. Rendering is available only for PDFs inside `report/`, with the same token auth and path validation. Blob PNGs are allowed through `img-src ... blob:`; when the dialog closes, the blob URL is revoked.
 
-## Проверка
+## Validation
 
 ```powershell
 python -m unittest discover -s tests -v
 node --check "src\malware_harness\assets\web\app.js"
 ```
 
-Web tests запускают отдельный server на свободном loopback-порту и проверяют token auth, security headers, создание кейса, upload, job execution, PDF и запрет доступа к `samples/original`. Dynamic execution в unit tests не выполняется.
+Web tests start a separate server on a free loopback port and verify token auth, security headers, case creation, upload, job execution, PDF, and denial of access to `samples/original`. Dynamic execution is not performed in unit tests.

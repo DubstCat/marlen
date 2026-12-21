@@ -32,7 +32,7 @@ class SampleCardTests(WorkspaceTestCase):
             verdict="malicious",
             confidence="high",
             analyst="unit-test",
-            verdict_notes="Синтетический тест классификации, не реальная атрибуция.",
+            verdict_notes="Synthetic classification test, not a real-world attribution.",
         )
         output = Path(result["output_dir"])
         pdf = output / "Карточка ВПО.pdf"
@@ -48,13 +48,13 @@ class SampleCardTests(WorkspaceTestCase):
         import fitz
         malicious_pdf = fitz.open(pdf)
         self.assertGreater(malicious_pdf[0].rect.width, malicious_pdf[0].rect.height)
-        self.assertIn("Отчёт по файлу", markdown.read_text(encoding="utf-8"))
-        self.assertNotIn("## Ограничения", markdown.read_text(encoding="utf-8"))
-        self.assertNotIn("## Динамический анализ", markdown.read_text(encoding="utf-8"))
+        self.assertIn("File Report", markdown.read_text(encoding="utf-8"))
+        self.assertNotIn("## Limitations", markdown.read_text(encoding="utf-8"))
+        self.assertNotIn("## Dynamic Analysis", markdown.read_text(encoding="utf-8"))
         from docx import Document
         malicious_document = Document(docx)
         self.assertEqual(len(malicious_document.tables), 6)
-        self.assertIn("Отчёт по файлу", malicious_document.paragraphs[1].text)
+        self.assertIn("File Report", malicious_document.paragraphs[1].text)
         self.assertIn("benign-fixture.txt", malicious_document.paragraphs[1].text)
         card = load_json(metadata)
         self.assertEqual(card["verdict"], "malicious")
@@ -107,7 +107,7 @@ class SampleCardTests(WorkspaceTestCase):
         self.assertIn("synthetic keylogger collection", markdown)
         self.assertIn("c2[.]example:443/", markdown)
         self.assertIn("FILES_FETCH, FILES_UPLOAD", markdown)
-        self.assertIn("## Рекурсивный статический анализ", markdown)
+        self.assertIn("## Recursive Static Analysis", markdown)
         self.assertIn("synthetic.js", markdown)
         self.assertIn("dynamic_code_execution", markdown)
         from docx import Document
@@ -147,8 +147,8 @@ class SampleCardTests(WorkspaceTestCase):
         self.assertEqual(card["static_analysis"]["file_type"], "POSIX shell script")
         markdown = (Path(result["output_dir"]) / "Карточка ВПО.md").read_text(encoding="utf-8")
         self.assertIn("tmp/miner.txt", markdown)
-        self.assertIn("ZIP-контейнер", markdown)
-        self.assertNotIn("Тип:** ZIP-based container", markdown)
+        self.assertIn("ZIP container", markdown)
+        self.assertNotIn("Type:** ZIP-based container", markdown)
         from docx import Document
         document = Document(Path(result["output_dir"]) / "Карточка ВПО.docx")
         self.assertIn("tmp/miner.txt", document.paragraphs[1].text)
@@ -175,13 +175,13 @@ class SampleCardTests(WorkspaceTestCase):
         self.assertEqual(card["sample"]["sha256"], "")
         self.assertEqual(card["sample"]["size"], 30)
         self.assertEqual(len(card["content_objects"]), 2)
-        self.assertIn("2 объекта", card["static_analysis"]["file_type"])
+        self.assertIn("2 objects", card["static_analysis"]["file_type"])
         markdown = (Path(result["output_dir"]) / "Отчёт.md").read_text(encoding="utf-8")
         self.assertIn("one.sh", markdown)
         self.assertIn("two.exe", markdown)
         from docx import Document
         document = Document(Path(result["output_dir"]) / "Отчёт.docx")
-        self.assertIn("Содержимое", document.tables[0].rows[1].cells[1].text)
+        self.assertIn("Contents", document.tables[0].rows[1].cells[1].text)
         self.assertIn("JSON/Markdown", document.tables[0].rows[3].cells[1].text)
 
     def test_zip_card_falls_back_to_single_archive_member(self):
@@ -217,8 +217,8 @@ class SampleCardTests(WorkspaceTestCase):
         card = result["card"]
         self.assertIn("ASP.NET System.Web.UI.Page", card["deep_analysis"]["payload"]["type"])
         markdown = (Path(result["output_dir"]) / "Карточка ВПО.md").read_text(encoding="utf-8")
-        self.assertIn("Средства разработки:** ASP.NET", markdown)
-        self.assertIn("Сетевое взаимодействие:**", markdown)
+        self.assertIn("Development tools:** ASP.NET", markdown)
+        self.assertIn("Network interaction:**", markdown)
         self.assertIn("HttpResponse.Write", markdown)
         from docx import Document
         document = Document(Path(result["output_dir"]) / "Карточка ВПО.docx")
@@ -229,7 +229,7 @@ class SampleCardTests(WorkspaceTestCase):
         self.assertIn("System.Web.UI.Page", development)
         self.assertIn("HttpResponse.Write", network)
         self.assertIn("Response.End", network)
-        self.assertIn("статические IL-действия", network)
+        self.assertIn("static IL actions", network)
 
     def test_report_narrative_populates_every_template_section(self):
         case_dir = self.create_case("CASE-REPORT-NARRATIVE")
@@ -244,24 +244,24 @@ class SampleCardTests(WorkspaceTestCase):
             "nodes": [{"name": "raw-container.txt", "size": 10, "file_type": {"kind": "text"}, "analysis": {}}],
         })
         narrative = {
-            "sample_type": "управляемая PE32 DLL (.NET Framework 4.0), ASP.NET-страница с фиксированным RCE",
-            "development_tools": "ASP.NET / .NET Framework 4.0 / System.Web.UI.Page; язык исходника не установлен.",
-            "base": "Статический конструктор создаёт WScript.Shell, выполняет встроенную команду и возвращает stdout через HttpResponse.Write.",
-            "dependencies": "CreateObject и позднее связывание Exec/StdOut/ReadAll; Response.End завершает ответ.",
-            "persistence": "Механизмов автозапуска в проанализированном IL не обнаружено.",
-            "privileges": "Повышение привилегий не обнаружено; команда получила бы права рабочего процесса веб-сервера.",
-            "loaders": "Промежуточные загрузчики не обнаружены; активация связана с инициализацией класса ASP.NET.",
-            "collection": "Самостоятельный сбор данных не обнаружен; читается только stdout встроенной команды.",
-            "processes": "Ожидаемая по IL цепочка: w3wp.exe → WScript.Shell.Exec → cmd.exe; динамически не наблюдалась.",
-            "filesystem": "Создания, изменения или удаления файлов в проанализированном IL не обнаружено.",
-            "registry": "Операций с реестром в проанализированном IL не обнаружено.",
-            "other": "Признаком для расследования является использование WScript.Shell внутри ASP.NET-кода.",
-            "network_signatures": "Внешние C2, URL, домены и IP-адреса в IL не обнаружены.",
-            "network_interaction": "Отдельный C2 не выявлен; вывод возвращается в HTTP-ответе через HttpResponse.Write.",
-            "anti_analysis": "Методы защиты от запуска в контролируемой среде не обнаружены.",
-            "obfuscation": "Явная обфускация или упаковка не установлена; энтропия сама по себе не доказывает обфускацию.",
-            "bypass": "Методы обхода защитных средств в проанализированном IL не обнаружены.",
-            "encryption": "Алгоритмы шифрования строк не обнаружены; команда присутствует в открытом виде.",
+            "sample_type": "Managed PE32 DLL (.NET Framework 4.0), ASP.NET page with fixed RCE",
+            "development_tools": "ASP.NET / .NET Framework 4.0 / System.Web.UI.Page; source language not determined.",
+            "base": "The static constructor creates WScript.Shell, executes an embedded command, and returns stdout through HttpResponse.Write.",
+            "dependencies": "CreateObject and late binding of Exec/StdOut/ReadAll; Response.End terminates the response.",
+            "persistence": "No autostart mechanisms were found in the analyzed IL.",
+            "privileges": "No privilege escalation was found; the command would inherit the web server worker process privileges.",
+            "loaders": "No intermediate loaders were found; activation is tied to ASP.NET class initialization.",
+            "collection": "No independent data collection was found; only stdout from the embedded command is read.",
+            "processes": "Expected IL-based chain: w3wp.exe → WScript.Shell.Exec → cmd.exe; not observed dynamically.",
+            "filesystem": "No file creation, modification, or deletion was found in the analyzed IL.",
+            "registry": "No registry operations were found in the analyzed IL.",
+            "other": "Use of WScript.Shell within ASP.NET code is an indicator for investigation.",
+            "network_signatures": "No external C2 servers, URLs, domains, or IP addresses were found in the IL.",
+            "network_interaction": "No separate C2 was identified; output is returned in the HTTP response through HttpResponse.Write.",
+            "anti_analysis": "No protections against execution in a controlled environment were found.",
+            "obfuscation": "No clear obfuscation or packing was identified; entropy alone does not prove obfuscation.",
+            "bypass": "No security control evasion methods were found in the analyzed IL.",
+            "encryption": "No string encryption algorithms were found; the command is present in plaintext.",
             "_meta": {"engine": "unit-test"},
         }
         write_json(static_dir / "report-narrative.json", narrative)
@@ -271,7 +271,7 @@ class SampleCardTests(WorkspaceTestCase):
             sample["sha256"],
             verdict="malicious",
             confidence="high",
-            verdict_notes="Короткий verdict не должен заменять предметный базовый раздел.",
+            verdict_notes="A short verdict must not replace the substantive core functionality section.",
         )
         card = result["card"]
         self.assertEqual(card["deep_analysis"]["base"], narrative["base"])
@@ -291,8 +291,8 @@ class SampleCardTests(WorkspaceTestCase):
         pdf = fitz.open(Path(result["output_dir"]) / "Карточка ВПО.pdf")
         text = "\n".join(page.get_text() for page in pdf)
         self.assertIn("WScript.Shell", text)
-        self.assertIn("Лицо, ответственное за анализ", text)
-        self.assertIn("Основной объект", text)
+        self.assertIn("Analyst responsible", text)
+        self.assertIn("Primary object", text)
 
     def test_neutral_reports_use_corporate_detailed_narrative(self):
         for verdict in ("legitimate", "unknown"):
@@ -303,24 +303,24 @@ class SampleCardTests(WorkspaceTestCase):
                 static_dir = case_dir / "artifacts" / "static" / sample["sha256"]
                 static_dir.mkdir(parents=True, exist_ok=True)
                 narrative = {
-                    "sample_type": "Текстовый синтетический fixture, не исполняемый файл.",
-                    "development_tools": "Компилятор неприменим; исследуются только текстовые данные.",
-                    "base": "Предметный базовый раздел с проверенным содержимым fixture.",
-                    "dependencies": "Сторонние зависимости в тексте не обнаружены.",
-                    "persistence": "Механизмы закрепления в тексте не обнаружены.",
-                    "privileges": "Операции повышения привилегий отсутствуют в области проверки.",
-                    "loaders": "Загрузчики не обнаружены в текстовом fixture.",
-                    "collection": "Сбор данных не выполняется текстовым fixture.",
-                    "processes": "Процессы не создаются; dynamic analysis не проводился.",
-                    "filesystem": "Файловых операций в содержимом не обнаружено.",
-                    "registry": "Операций с реестром в содержимом не обнаружено.",
-                    "other": "Дополнительных активных компонентов не обнаружено.",
-                    "network_signatures": "Подтверждённые сетевые сигнатуры отсутствуют.",
-                    "network_interaction": "Сетевое взаимодействие не выполнялось и не наблюдалось.",
-                    "anti_analysis": "Методы противодействия анализу не обнаружены.",
-                    "obfuscation": "Обфускация fixture не применялась.",
-                    "bypass": "Обход защитных средств не обнаружен.",
-                    "encryption": "Шифрование содержимого не применялось.",
+                    "sample_type": "Synthetic text fixture, not an executable file.",
+                    "development_tools": "Compiler not applicable; only text data is examined.",
+                    "base": "Substantive core functionality section with verified fixture contents.",
+                    "dependencies": "No third-party dependencies were found in the text.",
+                    "persistence": "No persistence mechanisms were found in the text.",
+                    "privileges": "No privilege escalation operations are within the scope of this review.",
+                    "loaders": "No loaders were found in the text fixture.",
+                    "collection": "The text fixture does not collect data.",
+                    "processes": "No processes are created; dynamic analysis was not performed.",
+                    "filesystem": "No file operations were found in the contents.",
+                    "registry": "No registry operations were found in the contents.",
+                    "other": "No additional active components were found.",
+                    "network_signatures": "No confirmed network signatures.",
+                    "network_interaction": "No network interaction was performed or observed.",
+                    "anti_analysis": "No anti-analysis methods were found.",
+                    "obfuscation": "No fixture obfuscation was applied.",
+                    "bypass": "No security control evasion was found.",
+                    "encryption": "No content encryption was applied.",
                     "_meta": {"engine": "unit-test", "verdict": verdict},
                 }
                 write_json(static_dir / "report-narrative.json", narrative)
@@ -357,14 +357,14 @@ class SampleCardTests(WorkspaceTestCase):
                     for block in pdf[0].get_text("dict")["blocks"]
                     for line in block.get("lines", [])
                     for span in line.get("spans", [])
-                    if any(marker in span["text"] for marker in ("Закрытое акционерное общество", "Дата:"))
+                    if any(marker in span["text"] for marker in ("Закрытое акционерное общество", "Closed Joint-Stock Company", "Дата:", "Date:"))
                 ]
                 self.assertTrue(header_spans)
                 self.assertEqual({span["color"] for span in header_spans}, {0x1F4E79})
                 text = "\n".join(page.get_text() for page in pdf)
-                self.assertIn("Тип объекта и вердикт", text)
+                self.assertIn("Object type and verdict", text)
                 self.assertIn(narrative["base"], text)
-                self.assertNotIn("Тип ВПО:", text)
+                self.assertNotIn("Malware type:", text)
                 markdown = (Path(result["output_dir"]) / "Отчёт.md").read_text(encoding="utf-8")
                 self.assertIn(narrative["base"], markdown)
                 self.assertIn(narrative["encryption"], markdown)
@@ -468,4 +468,4 @@ class SampleCardTests(WorkspaceTestCase):
         self.assertEqual(len(benign_document.tables), 1)
         self.assertEqual(len(benign_document.tables[0].rows), 5)
         self.assertEqual(benign_document.tables[0].rows[3].cells[1].text, sample["sha256"])
-        self.assertEqual(benign_document.tables[0].rows[4].cells[1].text, "Не является вредоносным")
+        self.assertEqual(benign_document.tables[0].rows[4].cells[1].text, "Not malicious")

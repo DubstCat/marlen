@@ -9,7 +9,7 @@ import (
 func validReportNarrative() map[string]any {
 	value := make(map[string]any, len(reportNarrativeKeys))
 	for _, key := range reportNarrativeKeys {
-		value[key] = "Предметное описание для " + key
+		value[key] = "Detailed description for " + key
 	}
 	return value
 }
@@ -26,7 +26,7 @@ func TestParseReportNarrative(t *testing.T) {
 	if len(fields) != len(reportNarrativeKeys) {
 		t.Fatalf("unexpected field count: %d", len(fields))
 	}
-	if fields["sample_type"] != "Предметное описание для sample_type" {
+	if fields["sample_type"] != "Detailed description for sample_type" {
 		t.Fatalf("unexpected sample type: %#v", fields["sample_type"])
 	}
 	if _, exists := fields["ignored"]; exists {
@@ -48,7 +48,7 @@ func TestParseReportNarrativeRejectsIncompleteOrInvalid(t *testing.T) {
 		t.Fatalf("non-string field was not rejected: %v", err)
 	}
 	tooLong := validReportNarrative()
-	tooLong["base"] = strings.Repeat("я", 4001)
+	tooLong["base"] = strings.Repeat("x", 4001)
 	encoded, _ = json.Marshal(tooLong)
 	if _, err := parseReportNarrative(string(encoded)); err == nil || !strings.Contains(err.Error(), "4000") {
 		t.Fatalf("oversized field was not rejected: %v", err)

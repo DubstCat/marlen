@@ -12,9 +12,9 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
-	appRootFlag := flag.String("app-root", "", "Каталог приложения с harness.py и sidecar")
-	workspaceFlag := flag.String("workspace", "", "Каталог workspace с кейсами и Evidence")
-	rootFlag := flag.String("root", "", "Совместимый alias для --workspace")
+	appRootFlag := flag.String("app-root", "", "Application directory containing harness.py and sidecar")
+	workspaceFlag := flag.String("workspace", "", "Workspace directory containing cases and evidence")
+	rootFlag := flag.String("root", "", "Compatibility alias for --workspace")
 	host := flag.String("host", "127.0.0.1", "Loopback host")
 	port := flag.Int("port", 8765, "HTTP port; 0 chooses a free port")
 	noBrowser := flag.Bool("no-browser", false, "Do not open the browser")
@@ -44,10 +44,10 @@ func main() {
 		fmt.Fprintln(os.Stderr, "MARLEN:", err)
 		os.Exit(1)
 	}
-	fmt.Println("MARLEN Go Web UI (только loopback):")
+	fmt.Println("MARLEN Go Web UI (loopback only):")
 	fmt.Println(server.URL())
 	fmt.Printf("Workspace: %s\n", workspace)
-	fmt.Println("Токен действует до остановки сервера. Ctrl+C — остановить.")
+	fmt.Println("The token remains valid until the server stops. Press Ctrl+C to stop.")
 	if !*noBrowser {
 		server.OpenBrowser()
 	}

@@ -39,7 +39,7 @@ type Server struct {
 func NewServer(legacy *Legacy, host string, port int) (*Server, error) {
 	ip := net.ParseIP(host)
 	if host != "localhost" && (ip == nil || !ip.IsLoopback()) {
-		return nil, fmt.Errorf("MARLEN Web UI разрешает только loopback host, получен %q", host)
+		return nil, fmt.Errorf("MARLEN Web UI only allows a loopback host; got %q", host)
 	}
 	listener, err := net.Listen("tcp", fmt.Sprintf("%s:%d", host, port))
 	if err != nil {
@@ -119,7 +119,7 @@ func (s *Server) handleAPI(writer http.ResponseWriter, request *http.Request) {
 		return
 	}
 	if !s.authorized(request) {
-		s.writeError(writer, &APIError{Status: 401, Message: "Требуется X-Malre-Token"})
+		s.writeError(writer, &APIError{Status: 401, Message: "X-Malre-Token is required"})
 		return
 	}
 	if request.Method != "GET" && request.Method != "HEAD" && !s.validOrigin(request) {
@@ -226,19 +226,19 @@ func (s *Server) setWorkspace(writer http.ResponseWriter, request *http.Request)
 		return err
 	}
 	if strings.TrimSpace(payload.Path) == "" {
-		return &APIError{Status: 400, Message: "Укажите путь к workspace"}
+		return &APIError{Status: 400, Message: "Specify a workspace path"}
 	}
 	s.workspaceMu.Lock()
 	defer s.workspaceMu.Unlock()
 	if s.jobs.ActiveCount("") > 0 {
-		return &APIError{Status: 409, Message: "Дождитесь завершения активных задач перед сменой workspace"}
+		return &APIError{Status: 409, Message: "Wait for all active tasks to finish before changing the workspace"}
 	}
 	switched, err := NewLegacy(s.legacy.AppRoot, payload.Path)
 	if err != nil {
 		return &APIError{Status: 400, Message: err.Error()}
 	}
 	if err := saveWorkspacePreference(s.legacy.AppRoot, switched.Root); err != nil {
-		return &APIError{Status: 500, Message: "Не удалось сохранить выбор workspace: " + err.Error()}
+		return &APIError{Status: 500, Message: "Failed to save the workspace selection: " + err.Error()}
 	}
 	s.legacy = switched
 	s.jobs = NewJobManager(switched.Root)
@@ -301,7 +301,7 @@ func (s *Server) uploadSample(writer http.ResponseWriter, request *http.Request,
 
 func (s *Server) receiveIntake(request *http.Request, existingCaseID string) (string, Sample, error) {
 	if existingCaseID != "" && s.jobs.ActiveCount(existingCaseID) > 0 {
-		return "", Sample{}, &APIError{Status: 409, Message: "Дождитесь завершения активной задачи анализа"}
+		return "", Sample{}, &APIError{Status: 409, Message: "Wait for the active analysis task to finish"}
 	}
 	length, err := strconv.ParseInt(request.Header.Get("Content-Length"), 10, 64)
 	if err != nil || length < 0 || length > 256*1024*1024 {
@@ -366,7 +366,7 @@ func (s *Server) analysis(writer http.ResponseWriter, request *http.Request) err
 		return &APIError{Status: 400, Message: "Invalid case id"}
 	}
 	if s.jobs.ActiveCount(payload.CaseID) > 0 {
-		return &APIError{Status: 409, Message: "Для этого анализа уже выполняется задача"}
+		return &APIError{Status: 409, Message: "A task is already running for this analysis"}
 	}
 	if payload.Action == "verify" || payload.Action == "summary" {
 		job := s.jobs.Submit(payload.Action, payload.Action+" "+payload.CaseID, payload.CaseID, "", func(job *Job) (any, error) {
@@ -421,10 +421,10 @@ func (s *Server) analysis(writer http.ResponseWriter, request *http.Request) err
 				runErr = fmt.Errorf("dynamic-remnux returned result without run metadata")
 			}
 			if summary != nil {
-				emit(AIStreamEvent{Time: time.Now().UTC().Format(time.RFC3339), Type: "analysis.dynamic.completed", Text: fmt.Sprintf("Динамический анализ завершён: %v", summary["status"]), Data: map[string]any{"run": summary}})
+				emit(AIStreamEvent{Time: time.Now().UTC().Format(time.RFC3339), Type: "analysis.dynamic.completed", Text: fmt.Sprintf("Dynamic analysis completed: %v", summary["status"]), Data: map[string]any{"run": summary}})
 			}
 			if runErr != nil {
-				emit(AIStreamEvent{Time: time.Now().UTC().Format(time.RFC3339), Type: "analysis.dynamic.failed", Text: "Динамический анализ завершился ошибкой", Data: map[string]any{"error": runErr.Error()}})
+				emit(AIStreamEvent{Time: time.Now().UTC().Format(time.RFC3339), Type: "analysis.dynamic.failed", Text: "Dynamic analysis failed", Data: map[string]any{"error": runErr.Error()}})
 				return nil, runErr
 			}
 			analysis, err := s.legacy.analyzeAI(context.Background(), payload.CaseID, sha, model, payload.PermissionMode, emit)
@@ -454,10 +454,10 @@ func (s *Server) chat(writer http.ResponseWriter, request *http.Request) error {
 		return err
 	}
 	if !validCaseID(payload.CaseID) || strings.TrimSpace(payload.Message) == "" {
-		return &APIError{Status: 400, Message: "Укажите анализ, образец и непустое сообщение"}
+		return &APIError{Status: 400, Message: "Specify an analysis, sample, and non-empty message"}
 	}
 	if len(payload.Message) > 8000 {
-		return &APIError{Status: 400, Message: "Сообщение превышает 8000 символов"}
+		return &APIError{Status: 400, Message: "Message exceeds 8000 characters"}
 	}
 	manifest, err := s.legacy.loadCase(payload.CaseID)
 	if err != nil {
@@ -475,7 +475,7 @@ func (s *Server) chat(writer http.ResponseWriter, request *http.Request) error {
 		sessionID = s.jobs.AISession(payload.CaseID, sample.SHA256)
 	}
 	if sessionID == "" {
-		return &APIError{Status: 409, Message: "AI-сессия ещё не создана. Дождитесь начала AI-анализа."}
+		return &APIError{Status: 409, Message: "The AI session has not been created yet. Wait for AI analysis to start."}
 	}
 	job, err := s.jobs.TrySubmitChat(payload.CaseID, sample.SHA256, sessionID, payload.Message, func(job *Job) (any, error) {
 		return s.legacy.chatAI(context.Background(), sessionID, payload.CaseID, sample.SHA256, payload.Message, payload.Model, job.ID, payload.PermissionMode, func(event AIStreamEvent) { s.jobs.AddEvent(job.ID, event) })
@@ -497,11 +497,11 @@ func (s *Server) permissionReply(writer http.ResponseWriter, request *http.Reque
 		return err
 	}
 	if payload.JobID == "" || payload.RequestID == "" || (payload.Decision != "once" && payload.Decision != "reject") {
-		return &APIError{Status: 400, Message: "Некорректный permission reply"}
+		return &APIError{Status: 400, Message: "Invalid permission reply"}
 	}
 	job := s.jobs.Get(payload.JobID)
 	if job == nil || job.SessionID == "" || (job.Action != "pipeline" && job.Action != "card" && job.Action != "dynamic" && job.Action != "chat") {
-		return &APIError{Status: 404, Message: "AI job или session не найдены"}
+		return &APIError{Status: 404, Message: "AI job or session not found"}
 	}
 	response, err := s.legacy.runSidecar(request.Context(), "permission-reply", map[string]any{
 		"sessionID": job.SessionID, "requestID": payload.RequestID, "decision": payload.Decision,
@@ -550,7 +550,7 @@ func (s *Server) caseStatus(writer http.ResponseWriter, request *http.Request, c
 		return err
 	}
 	if s.jobs.ActiveCount(caseID) > 0 {
-		return &APIError{Status: 409, Message: "Дождитесь завершения активной задачи анализа"}
+		return &APIError{Status: 409, Message: "Wait for the active analysis task to finish"}
 	}
 	_, err := s.legacy.runPython(request.Context(), "set-status", caseID, payload.Status, "--analyst", payload.Analyst, "--notes", payload.Notes)
 	if err != nil {
@@ -572,7 +572,7 @@ func (s *Server) deleteCase(writer http.ResponseWriter, request *http.Request, c
 		return err
 	}
 	if s.jobs.ActiveCount(caseID) > 0 {
-		return &APIError{Status: 409, Message: "Дождитесь завершения всех задач анализа, включая чат"}
+		return &APIError{Status: 409, Message: "Wait for all analysis tasks, including chat, to finish"}
 	}
 	trashPath, err := s.legacy.deleteCase(caseID, payload.Confirmation)
 	if err != nil {
@@ -605,7 +605,7 @@ func (s *Server) resolveReportPDF(caseID, requested string) (string, error) {
 	}
 	relative := filepath.ToSlash(strings.TrimPrefix(resolved, caseDir+string(os.PathSeparator)))
 	if !strings.HasPrefix(relative, "report/") || !strings.HasSuffix(strings.ToLower(relative), ".pdf") {
-		return "", &APIError{Status: 403, Message: "Preview доступен только для PDF-отчётов"}
+		return "", &APIError{Status: 403, Message: "Preview is available only for PDF reports"}
 	}
 	info, err := os.Stat(resolved)
 	if err != nil || info.IsDir() {
@@ -679,7 +679,7 @@ func (s *Server) artifact(writer http.ResponseWriter, request *http.Request) err
 	relative = filepath.ToSlash(relative)
 	allowed := strings.HasPrefix(relative, "report/") || strings.HasPrefix(relative, "artifacts/") || strings.HasPrefix(relative, "iocs/") || strings.HasPrefix(relative, "evidence/")
 	if !allowed || strings.HasPrefix(relative, "samples/") {
-		return &APIError{Status: 403, Message: "Доступ к этому типу файлов через UI запрещён"}
+		return &APIError{Status: 403, Message: "Access to this file type through the UI is forbidden"}
 	}
 	info, err := os.Stat(absolute)
 	if err != nil || info.IsDir() {
@@ -687,7 +687,7 @@ func (s *Server) artifact(writer http.ResponseWriter, request *http.Request) err
 	}
 	inline := request.URL.Query().Get("inline") == "1"
 	if inline && (!strings.HasPrefix(relative, "report/") || !strings.HasSuffix(strings.ToLower(relative), ".pdf")) {
-		return &APIError{Status: 403, Message: "Inline preview разрешён только для PDF-карточек"}
+		return &APIError{Status: 403, Message: "Inline preview is allowed only for PDF cards"}
 	}
 	s.securityHeaders(writer, inline)
 	writer.Header().Set("Content-Type", mime.TypeByExtension(filepath.Ext(absolute)))

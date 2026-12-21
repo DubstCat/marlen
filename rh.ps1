@@ -6,7 +6,7 @@ param(
 $ErrorActionPreference = "Stop"
 $Python = Get-Command python -ErrorAction SilentlyContinue
 if (-not $Python) {
-    Write-Error "Python 3.10+ не найден в PATH."
+    Write-Error "Python 3.10+ was not found in PATH."
     exit 1
 }
 

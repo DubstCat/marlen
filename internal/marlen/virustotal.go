@@ -109,7 +109,7 @@ func (s *virusTotalService) lookup(ctx context.Context, sha, apiKey string) Viru
 	record := VirusTotalRecord{SchemaVersion: 1, CreatedUTC: time.Now().UTC().Format(time.RFC3339), SampleSHA256: sha, SampleUploaded: false, TrustModel: "external_untrusted_context_requires_local_evidence_corroboration"}
 	if apiKey == "" {
 		record.Status = "requires_key"
-		record.Error = "Укажите MARLEN_VIRUSTOTAL_API_KEY или config/virustotal.local.json"
+		record.Error = "Set MARLEN_VIRUSTOTAL_API_KEY or configure config/virustotal.local.json"
 		return record
 	}
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, s.baseURL+url.PathEscape(sha), nil)
@@ -144,7 +144,7 @@ func (s *virusTotalService) lookup(ctx context.Context, sha, apiKey string) Viru
 	}
 	if response.StatusCode == http.StatusUnauthorized || response.StatusCode == http.StatusForbidden {
 		record.Status = "requires_key"
-		record.Error = "VirusTotal API key отклонён"
+		record.Error = "VirusTotal API key rejected"
 		return record
 	}
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
@@ -263,7 +263,7 @@ func validVirusTotalKey(key string) bool {
 func saveVirusTotalKey(root, key string) error {
 	key = strings.TrimSpace(key)
 	if !validVirusTotalKey(key) {
-		return fmt.Errorf("VirusTotal API key должен содержать 16–128 printable ASCII символов без пробелов")
+		return fmt.Errorf("VirusTotal API key must contain 16–128 printable ASCII characters without spaces")
 	}
 	return writeJSONAtomic(filepath.Join(root, "config", "virustotal.local.json"), map[string]string{"api_key": key})
 }
@@ -271,23 +271,23 @@ func saveVirusTotalKey(root, key string) error {
 func virusTotalChatText(record VirusTotalRecord) string {
 	switch record.Status {
 	case "found":
-		text := fmt.Sprintf("VirusTotal: %d/%d детектов", record.Detections.Detected, record.Detections.Total)
+		text := fmt.Sprintf("VirusTotal: %d/%d detections", record.Detections.Detected, record.Detections.Total)
 		if record.Family != "" {
 			text += " · " + record.Family
 		}
 		return text
 	case "not_found":
-		return "VirusTotal: файл не найден"
+		return "VirusTotal: file not found"
 	case "requires_key":
-		return "VirusTotal не настроен, продолжаю локальный анализ"
+		return "VirusTotal is not configured; continuing with local analysis"
 	default:
-		return "VirusTotal недоступен, продолжаю локальный анализ"
+		return "VirusTotal is unavailable; continuing with local analysis"
 	}
 }
 
 func (l *Legacy) analyzeVirusTotal(ctx context.Context, caseID, sha string, emit func(AIStreamEvent)) (record VirusTotalRecord, err error) {
 	if emit != nil {
-		emit(AIStreamEvent{Time: time.Now().UTC().Format(time.RFC3339), Type: "analysis.virustotal.started", Text: "Проверяю SHA-256 в VirusTotal"})
+		emit(AIStreamEvent{Time: time.Now().UTC().Format(time.RFC3339), Type: "analysis.virustotal.started", Text: "Checking the SHA-256 hash in VirusTotal"})
 	}
 	record = newVirusTotalService().lookup(ctx, sha, virusTotalAuthKey(l.Root))
 	path := filepath.Join(l.Root, "cases", caseID, "artifacts", "static", sha, "virustotal.json")

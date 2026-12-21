@@ -161,6 +161,7 @@ func TestSessionBindingIgnoresSwarmWorkers(t *testing.T) {
 func TestAddEventBoundsLargeDataStrings(t *testing.T) {
 	manager := NewJobManager(t.TempDir())
 	job := manager.Submit("pipeline", "synthetic", "CASE-LARGE-EVENT", "", func(job *Job) (any, error) { return nil, nil })
+	waitForJobState(t, manager, job.ID, "completed")
 	large := strings.Repeat("x", 12000)
 	manager.AddEvent(job.ID, AIStreamEvent{Type: "session.tool.success", Data: map[string]any{"output": large, "nested": []any{large}}})
 	stored := manager.Get(job.ID).Events[0].Data
@@ -177,6 +178,7 @@ func TestAddEventBoundsLargeDataStrings(t *testing.T) {
 func TestAddEventKeepsLatestTerminalEvents(t *testing.T) {
 	manager := NewJobManager(t.TempDir())
 	job := manager.Submit("pipeline", "synthetic", "CASE-EVENTS", "", func(job *Job) (any, error) { return nil, nil })
+	waitForJobState(t, manager, job.ID, "completed")
 	for index := 0; index < 599; index++ {
 		manager.AddEvent(job.ID, AIStreamEvent{Type: "session.text.delta", Text: "delta"})
 	}

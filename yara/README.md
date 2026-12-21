@@ -1,11 +1,11 @@
 # YARA
 
-Храните здесь собственные правила и тестовые наборы. Для каждого правила фиксируйте назначение, автора, дату, false-positive testing и границы атрибуции. Правило не должно считаться доказательством семейства только по совпадению имени.
+Store custom rules and test sets here. For each rule, record its purpose, author, date, false-positive testing, and attribution limitations. A rule must not be treated as evidence of a malware family based solely on a name match.
 
-Проверка:
+Check:
 
 ```powershell
 python harness.py run-tool CASE-001 <sha256> yara --rules ".\yara\rules.yar"
 ```
 
-Не запускайте правила на неограниченном наборе реальных пользовательских файлов и не включайте в репозиторий живые positive fixtures.
+Do not run rules against an unrestricted set of real user files, and do not include live positive fixtures in the repository.

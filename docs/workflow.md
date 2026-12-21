@@ -1,43 +1,43 @@
-# Рабочий процесс исследования
+# Investigation Workflow
 
-## 1. Определить вопросы и границы
+## 1. Define Questions and Scope
 
-До загрузки образца сформулируйте вопросы: идентификация формата, упаковка, конфигурация, алгоритм, persistence, сетевой протокол, воздействие. Для каждого вопроса заранее укажите необходимое Evidence. Зафиксируйте разрешённую среду, сетевые ограничения и критерии остановки.
+Before uploading the sample, formulate the questions: format identification, packing, configuration, algorithm, persistence, network protocol, and impact. For each question, specify the required Evidence in advance. Record the authorized environment, network restrictions, and stopping criteria.
 
-## 2. Создать кейс и принять образец
+## 2. Create a Case and Intake the Sample
 
 ```powershell
 python harness.py init-case CASE-2026-001 --title "..." --analyst "..."
 python harness.py intake CASE-2026-001 ".\quarantine\input" --source "..." --analyst "..."
 ```
 
-Проверьте `case.json` и `logs/events.jsonl`. Не используйте исходное имя как доказательство семейства или функции.
+Review `case.json` and `logs/events.jsonl`. Do not use the original filename as evidence of family or function.
 
-## 3. Статический overview
+## 3. Static Overview
 
 ```powershell
 python harness.py triage CASE-2026-001 <sha256>
 python harness.py iocs CASE-2026-001 <sha256>
 ```
 
-Изучите `triage.json`, затем целенаправленно строки. Не начинайте с массового чтения всех строк без гипотезы. Зафиксируйте покрытие: лимиты, truncated strings, ошибки парсеров, неизвестные секции.
+Review `triage.json`, then examine strings selectively. Do not begin by bulk-reading all strings without a hypothesis. Document coverage: limits, truncated strings, parser errors, and unknown sections.
 
-## 4. Углубленный анализ
+## 4. In-Depth Analysis
 
-Выберите маршрут по типу:
+Choose a route based on the type:
 
-- PE/native: импорты, ресурсы, секции, функции, xrefs, псевдокод;
-- .NET: метаданные, типы, методы, managed IL;
-- документ/скрипт: контейнер, макросы/объекты, статическое декодирование копии;
-- APK: манифест, ресурсы, DEX, код;
-- архив: инвентаризация, хеши членов, затем отдельный intake производных;
-- PCAP/логи: только сохранённые записи, с указанием потерь и фильтров.
+- PE/native: imports, resources, sections, functions, xrefs, and pseudocode;
+- .NET: metadata, types, methods, and managed IL;
+- document/script: container, macros/objects, and static decoding of a copy;
+- APK: manifest, resources, DEX, and code;
+- archive: inventory and member hashes, followed by separate intake of derivatives;
+- PCAP/logs: stored records only, noting losses and filters.
 
-REA/Ghidra/IDA/REMnux используются по мере необходимости. Сохраняйте Evidence ID, версии и ограничения. Псевдокод — не оригинальный исходный код.
+Use REA/Ghidra/IDA/REMnux as needed. Preserve Evidence IDs, versions, and limitations. Pseudocode is not the original source code.
 
-## 5. Динамическая проверка
+## 5. Dynamic Verification
 
-Выполняется, только если статические данные не отвечают на вопрос и есть изолированная VM. Проверьте backend и явно подтвердите запуск:
+Perform this only if static data does not answer the question and an isolated VM is available. Check the backend and explicitly confirm execution:
 
 ```powershell
 python harness.py remnux-check
@@ -45,24 +45,24 @@ python harness.py remnux-prepare
 python harness.py dynamic-remnux CASE-2026-001 <sha256> --execute-in-remnux --runtime auto --timeout 60
 ```
 
-ELF выполняется native в Linux, PE эмулируется Speakeasy с отдельной пометкой ограничений. Evidence скачивается в run-id, карточка обновляется автоматически. См. `dynamic-analysis.md`. Не расширяйте действия за пределы утверждённого сценария.
+ELF runs natively in Linux, and PE is emulated by Speakeasy with a separate limitations note. Evidence is downloaded under the run-id, and the card is updated automatically. See `dynamic-analysis.md`. Do not expand actions beyond the approved scenario.
 
-## 6. Синтез
+## 6. Synthesis
 
-Для каждого вывода укажите:
+For each conclusion, specify:
 
-- **Observation:** непосредственно наблюдаемый факт и источник;
-- **Inference:** аналитическая интерпретация и уверенность;
-- **Unknown:** что не проверено, какие данные отсутствуют или отфильтрованы.
+- **Observation:** the directly observed fact and its source;
+- **Inference:** the analytical interpretation and confidence;
+- **Unknown:** what was not checked and which data is missing or filtered.
 
-Отрицательный результат формулируйте с границей: «в проанализированных функциях X–Y не найдено», а не «этого нет в образце».
+Qualify a negative finding with its scope: “not found in analyzed functions X–Y,” not “absent from the sample.”
 
-## 7. Завершение
+## 7. Completion
 
 ```powershell
 python harness.py summary CASE-2026-001
 python harness.py verify CASE-2026-001 --analyst "..."
-python harness.py set-status CASE-2026-001 closed --analyst "..." --notes "Отчёт проверен"
+python harness.py set-status CASE-2026-001 closed --analyst "..." --notes "Report reviewed"
 ```
 
-Проверьте IOC, ATT&CK mapping, Evidence index и нерешённые вопросы. Сохраните отчёт без живых образцов и секретов. Изолированную VM верните к чистому snapshot.
+Review the IOCs, ATT&CK mapping, Evidence index, and unresolved questions. Save the report without live samples or secrets. Revert the isolated VM to a clean snapshot.

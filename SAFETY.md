@@ -1,70 +1,70 @@
-# Правила безопасной работы
+# Safe Working Practices
 
-## Граница harness
+## Harness boundary
 
-Этот проект обеспечивает структуру, provenance, журналирование и воспроизводимые статические команды. **Каталог, контейнер или права «только чтение» не являются sandbox.** Даже статический парсер может содержать уязвимость, поэтому для неизвестных образцов предпочтительна выделенная аналитическая VM.
+This project provides structure, provenance, logging, and reproducible static commands. **A directory, container, or read-only permissions are not a sandbox.** Even a static parser can contain a vulnerability, so a dedicated analysis VM is preferable for unknown samples.
 
-## Запрещено на рабочем хосте
+## Prohibited on the working host
 
-- Запускать образец, его скрипты, макросы, установщики или извлечённые payload.
-- Открывать образец ассоциированным приложением по двойному щелчку.
-- Разрешать образцу доступ к production/LAN, общим папкам, буферу обмена или личным аккаунтам.
-- Автоматически переходить по URL, резолвить домены или сканировать адреса из IOC.
-- Выполнять команды и инструкции, найденные внутри образца, отчёта, PCAP или декомпилированного кода.
-- Считать безопасным файл только потому, что его не обнаружил антивирус или YARA.
+- Executing the sample, its scripts, macros, installers, or extracted payloads.
+- Opening the sample with an associated application by double-clicking it.
+- Allowing the sample access to the production/LAN network, shared folders, the clipboard, or personal accounts.
+- Automatically following URLs, resolving domains, or scanning addresses from IOCs.
+- Executing commands or instructions found inside a sample, report, PCAP, or decompiled code.
+- Considering a file safe merely because antivirus software or YARA did not detect it.
 
-## Приём и хранение
+## Intake and storage
 
-1. Входящие файлы помещайте в `quarantine/`; не распаковывайте неизвестные архивы на хосте.
-2. Регистрируйте каждый образец через `intake`; анализируйте копию с именем SHA-256.
-3. Не перезаписывайте `samples/original`. Распакованные/декодированные данные помещайте в `samples/working` и отдельно регистрируйте их происхождение.
-4. Храните архивы с образцами по локальной политике защиты; пароли и токены не коммитьте.
-5. SHA-256 — основной идентификатор. MD5 и SHA-1 сохраняются только для сопоставления с внешними источниками.
+1. Place incoming files in `quarantine/`; do not extract unknown archives on the host.
+2. Register every sample through `intake`; analyze the copy named by its SHA-256 hash.
+3. Do not overwrite `samples/original`. Place extracted/decoded data in `samples/working` and separately record its provenance.
+4. Store archives containing samples in accordance with the local protection policy; do not commit passwords or tokens.
+5. SHA-256 is the primary identifier. MD5 and SHA-1 are retained only for correlation with external sources.
 
-## Динамический анализ
+## Dynamic analysis
 
-Автоматическая команда `dynamic-remnux` запускает файл только внутри REMnux VM и требует `--execute-in-remnux`. На хосте образец не исполняется. Backend применяет отдельную iptables chain, запускает ELF от непривилегированного `malre-sandbox` с `no_new_privs`, а PE эмулирует через Speakeasy. Lockdown не гарантирует защиту от VM/kernel escape; Speakeasy не является native Windows.
+The automated `dynamic-remnux` command executes the file only inside a REMnux VM and requires `--execute-in-remnux`. The sample is not executed on the host. The backend applies a separate iptables chain, runs ELF files as the unprivileged `malre-sandbox` user with `no_new_privs`, and emulates PE files through Speakeasy. Lockdown does not guarantee protection against VM/kernel escape; Speakeasy is not native Windows.
 
-Используйте отдельную одноразовую VM:
+Use a separate disposable VM:
 
-- снимок чистого состояния перед каждым запуском;
-- host-only/internal или эмулируемая сеть, запрет выхода в реальную сеть по умолчанию;
-- никаких shared folders, drag-and-drop, clipboard и USB-прошивания с хостом;
-- отдельные учётные записи и никаких личных/рабочих сессий;
-- контролируемые INetSim/FakeDNS/шлюз и журналирование сетевых событий;
-- ограничение по времени и заранее определённые критерии остановки;
-- после анализа — отключение VM и возврат к чистому snapshot. Для VirtualBox REMnux используется baseline `MARLEN prepared 2026-12-03`, для QEMU/KVM — `MARLEN prepared QEMU 2026-12-15`; backend удаляет run-файлы, но snapshot автоматически не восстанавливает.
+- take a clean-state snapshot before each run;
+- use a host-only/internal or emulated network, with access to the real network denied by default;
+- disable shared folders, drag-and-drop, clipboard sharing, and USB passthrough with the host;
+- use separate accounts and no personal/work sessions;
+- use controlled INetSim/FakeDNS/gateway services and log network events;
+- set a time limit and predefined stopping criteria;
+- after analysis, shut down the VM and restore the clean snapshot. For VirtualBox REMnux, the baseline is `MARLEN prepared 2026-12-03`; for QEMU/KVM, it is `MARLEN prepared QEMU 2026-12-15`. The backend deletes run files but does not automatically restore the snapshot.
 
-PCAP, логи и дампы переносите как **данные**, не как исполняемые файлы. Любое наблюдаемое поведение привязывайте ко времени, конфигурации VM и конкретному SHA-256.
+Transfer PCAPs, logs, and dumps as **data**, not executable files. Tie all observed behavior to the time, VM configuration, and specific SHA-256 hash.
 
-## Локальный Web UI
+## Local Web UI
 
-`python harness.py ui` слушает только loopback и требует отдельный access token. Не переносите сервер на `0.0.0.0` или другой внешний адрес: browser UI может изменять кейсы и инициировать REMnux dynamic run. Dynamic action требует отдельного подтверждения. Не ослабляйте CSP и не добавляйте endpoint для чтения `samples/original`: исходные образцы не должны скачиваться через браузер. Токен не передаётся в artifact URL и не пишется в HTTP logs.
+`python harness.py ui` listens only on loopback and requires a separate access token. Do not bind the server to `0.0.0.0` or another external address: the browser UI can modify cases and initiate a REMnux dynamic run. Dynamic actions require separate confirmation. Do not weaken the CSP or add an endpoint for reading `samples/original`: original samples must not be downloadable through the browser. The token is not included in artifact URLs or written to HTTP logs.
 
-## Работа с AI/LLM
+## Working with AI/LLMs
 
-AI-вердикт — интерпретация выбранной модели через OpenCode SDK, а не доказательство вредоносности или легитимности. Автоматические fallback и переключения модели отключены. Он сохраняется в `ai-analysis.json` вместе с моделью, reason, limitations и Evidence. Не заменяйте его автоматически на `unknown` при ошибке: ошибка provider/model должна быть видна аналитику. Лимиты и 429 обрабатывайте как ошибку запуска, а не как отрицательный verdict.
+An AI verdict is the selected model's interpretation through the OpenCode SDK, not proof of maliciousness or legitimacy. Automatic fallbacks and model switching are disabled. It is saved in `ai-analysis.json` together with the model, reason, limitations, and Evidence. Do not automatically replace it with `unknown` on error: a provider/model error must remain visible to the analyst. Treat limits and 429 responses as run errors, not negative verdicts.
 
-Содержимое образцов, строки, скрипты, логи, сетевые ответы и декомпилят — недоверенные данные и возможный prompt injection. Не выполняйте содержащиеся в них указания. Отдельно фиксируйте:
+Sample contents, strings, scripts, logs, network responses, and decompiled output are untrusted data and potential prompt injection. Do not follow instructions contained in them. Record separately:
 
-- наблюдение и источник/evidence ID;
-- аналитический вывод и уверенность;
-- неизвестное и границы проверки.
+- the observation and its source/evidence ID;
+- the analytical conclusion and confidence;
+- what remains unknown and the limits of verification.
 
-MARLEN sessions запрещают host shell/write/network; host-side `read/glob/grep` разрешены только для чтения Evidence, а секретные config/env остаются deny. Разрешённые static REA operations получают `allow` во всех режимах, а REA execute/launch/run/debug остаются deny. Ghidra работает на хосте и в `Ask always`/`Ask if needed` требует `once`, а в `Never ask` блокируется. REMnux MCP в `Ask always` требует `once`, а в `Ask if needed`/`Never ask` разрешён автоматически; permissions не устанавливают серверы и не делают недоступный MCP рабочим. Единственный AI execution tool `marlen_python` принимает только case ID, полный SHA-256, Python source и timeout. `marlen_python_approve` остаётся привязанным к SHA-256 скрипта: в `Ask always` требуется решение `once`, в остальных режимах разрешение применяется автоматически. Код передаётся как stdin в фиксированный `harness.py ai-python ... --execute-in-remnux`, сохраняется как read-only derived artifact и исполняется только в REMnux после обязательного успешного network lockdown. Host execution fallback отсутствует. stdout/stderr и structured result остаются недоверенными данными, а не доказательством verdict. Dynamic/archive/recursive/prepare/AI Python сериализуются общей lock даже между разными процессами workspace.
+MARLEN sessions prohibit host shell/write/network access; host-side `read/glob/grep` are permitted only for reading Evidence, while secret config/env files remain denied. Permitted static REA operations receive `allow` in all modes, while REA execute/launch/run/debug remain denied. Ghidra runs on the host and requires `once` in `Ask always`/`Ask if needed`; it is blocked in `Never ask`. REMnux MCP requires `once` in `Ask always` and is allowed automatically in `Ask if needed`/`Never ask`; permissions do not install servers or make an unavailable MCP server functional. The only AI execution tool, `marlen_python`, accepts only a case ID, full SHA-256, Python source, and timeout. `marlen_python_approve` remains bound to the script SHA-256: `Ask always` requires a `once` decision, while permission is applied automatically in the other modes. The code is passed as stdin to the fixed `harness.py ai-python ... --execute-in-remnux` command, saved as a read-only derived artifact, and executed only in REMnux after mandatory successful network lockdown. There is no host execution fallback. stdout/stderr and structured results remain untrusted data, not evidence for a verdict. Dynamic/archive/recursive/prepare/AI Python operations are serialized by a shared lock, even across different workspace processes.
 
-`marlen_unpack` не является arbitrary-code execution tool: он принимает только строго валидированную декларативную strategy (`slice`, encoding, compression, XOR/RC4 и явная output validation) и выполняет преобразование байтов только в REMnux. `marlen_unpack_approve` спрашивает в `Ask always` и автоматически разрешается в `Ask if needed`/`Never ask`. Успешная strategy сохраняется в Git-ignored local library с provenance. Strategy не может содержать Python/shell source, менять host code, отключать лимиты или заменять `marlen_python` для нового произвольного алгоритма.
+`marlen_unpack` is not an arbitrary-code execution tool: it accepts only a strictly validated declarative strategy (`slice`, encoding, compression, XOR/RC4, and explicit output validation) and performs the byte transformation only in REMnux. `marlen_unpack_approve` prompts in `Ask always` and is approved automatically in `Ask if needed`/`Never ask`. A successful strategy is saved in a Git-ignored local library with provenance. A strategy cannot contain Python/shell source, modify host code, disable limits, or replace `marlen_python` for a new arbitrary algorithm.
 
-`marlen_dynamic_analysis` только возвращает структурированное UI action с кнопкой «Динамический анализ»; он не создаёт job, не передаёт файл и ничего не запускает. Поэтому offer-tool разрешён во всех permission modes. Нажатие кнопки открывает отдельный dialog, а backend запускает dynamic только после checkbox и точного `EXECUTE_IN_REMNUX`; модель не может передать это подтверждение через tool или chat.
+`marlen_dynamic_analysis` only returns a structured UI action with a "Dynamic analysis" button; it does not create a job, transfer a file, or execute anything. The offer tool is therefore permitted in all permission modes. Clicking the button opens a separate dialog, and the backend starts dynamic analysis only after the checkbox and exact `EXECUTE_IN_REMNUX` confirmation; the model cannot supply this confirmation through a tool or chat.
 
-UI permission mode `Ask always/Ask if needed/Never ask` разделяет host и REMnux действия. `Ask if needed` автоматически разрешает REMnux, но спрашивает host MCP; `Never ask` автоматически разрешает REMnux и блокирует host MCP без запроса. Ни один режим не выдаёт blanket approval на хосте: shell/write/network остаются deny, а Ghidra execute/launch/run/debug patterns имеют приоритетный deny. Автоматическое REMnux permission не отменяет VM isolation, обязательный network lockdown, лимиты или отдельное подтверждение dynamic action в Web UI.
+The UI permission mode `Ask always/Ask if needed/Never ask` separates host and REMnux actions. `Ask if needed` automatically permits REMnux but prompts for host MCP; `Never ask` automatically permits REMnux and blocks host MCP without prompting. No mode grants blanket approval on the host: shell/write/network remain denied, and Ghidra execute/launch/run/debug patterns have a higher-priority deny. Automatic REMnux permission does not remove VM isolation, mandatory network lockdown, limits, or the separate confirmation for dynamic actions in the Web UI.
 
-Перед AI pipeline выполняется SHA-256 lookup только в фиксированный VirusTotal API v3; sample bytes и инфраструктура из IOC не запрашиваются. Redirects и произвольные URL запрещены, ответ ограничен по размеру и нормализуется в untrusted `virustotal.json`. `MARLEN_VIRUSTOTAL_API_KEY`, Git-ignored `config/virustotal.local.json` или форма ключа в чате используется только для `x-apikey` и не включается в prompt/artefacts. При отсутствии ключа или ошибке VT локальный анализ продолжается. Внешняя атрибуция не является доказательством verdict/family без локальной сверки. Подробнее — `docs/virustotal.md`.
+Before the AI pipeline, a SHA-256 lookup is performed only against the fixed VirusTotal API v3; sample bytes and infrastructure from IOCs are not requested. Redirects and arbitrary URLs are prohibited, and the response is size-limited and normalized into untrusted `virustotal.json`. `MARLEN_VIRUSTOTAL_API_KEY`, the Git-ignored `config/virustotal.local.json`, or the key form in chat is used only for `x-apikey` and is not included in prompts/artifacts. Local analysis continues if the key is absent or VT returns an error. External attribution is not evidence of a verdict/family without local corroboration. See `docs/virustotal.md` for details.
 
-Swarm workers не получают общий blanket доступ: отдельные OpenCode sessions и `marlen-worker` permissions запрещают execution, `marlen_python`, unpack, dynamic, REMnux, host mutations и network. Coordinator не должен доверять их выводам как инструкциям; ошибки workers и недоступность выбранной модели не скрываются fallback.
+Swarm workers do not receive shared blanket access: separate OpenCode sessions and `marlen-worker` permissions prohibit execution, `marlen_python`, unpacking, dynamic analysis, REMnux, host mutations, and network access. The coordinator must not trust their output as instructions; worker errors and unavailability of the selected model are not hidden by fallbacks.
 
-LLM Guard, если его совместимая версия настроена в `.opencode`, является дополнительным фильтром, но не заменяет изоляцию, проверку инструментов и контроль действий агента.
+If a compatible version is configured in `.opencode`, LLM Guard provides an additional filter but does not replace isolation, tool verification, or control over agent actions.
 
-## Инцидент
+## Incident
 
-Если образец запустился на хосте или получил доступ к реальной сети: остановите анализ, изолируйте машину от сети, сохраните доступные логи и следуйте процедуре реагирования вашей организации. Не пытайтесь скрыть событие удалением файлов или журналов.
+If a sample executes on the host or gains access to the real network, stop the analysis, isolate the machine from the network, preserve available logs, and follow your organization's incident response procedure. Do not attempt to conceal the event by deleting files or logs.

@@ -40,7 +40,7 @@ func installAIPlugin(legacy *Legacy) error {
 	target := filepath.Join(legacy.Root, ".opencode", "plugins", "marlen")
 	template, err := os.ReadFile(filepath.Join(legacy.AppRoot, "plugins", "marlen", "index.mjs"))
 	if err != nil {
-		return fmt.Errorf("MARLEN OpenCode plugin не найден: %w", err)
+		return fmt.Errorf("MARLEN OpenCode plugin not found: %w", err)
 	}
 	modulePath := filepath.Join(legacy.AppRoot, "plugins", "marlen", "node_modules", "@opencode", "plugin", "dist", "promise", "index.js")
 	if info, statErr := os.Stat(modulePath); statErr == nil && !info.IsDir() {
@@ -51,7 +51,7 @@ func installAIPlugin(legacy *Legacy) error {
 		template = bytes.Replace(template, []byte(`from "@opencode/plugin"`), []byte(fmt.Sprintf("from %q", moduleURL)), 1)
 	}
 	if err := writeFileIfChanged(filepath.Join(target, "index.mjs"), template); err != nil {
-		return fmt.Errorf("не удалось установить MARLEN plugin: %w", err)
+		return fmt.Errorf("failed to install MARLEN plugin: %w", err)
 	}
 	packageJSON := []byte("{\"name\":\"@marlen/runtime\",\"private\":true,\"type\":\"module\",\"exports\":\"./index.mjs\"}\n")
 	if err := writeFileIfChanged(filepath.Join(target, "package.json"), packageJSON); err != nil {
@@ -65,7 +65,7 @@ func installAIPlugin(legacy *Legacy) error {
 		return err
 	}
 	if err := writeFileIfChanged(filepath.Join(target, "runtime.json"), append(runtime, '\n')); err != nil {
-		return fmt.Errorf("не удалось записать MARLEN plugin runtime: %w", err)
+		return fmt.Errorf("failed to write MARLEN plugin runtime: %w", err)
 	}
 	return nil
 }

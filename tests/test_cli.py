@@ -45,8 +45,8 @@ class CliTests(WorkspaceTestCase):
     def test_dynamic_progress_json_is_one_object_per_line(self, mocked_run):
         def fake_run(_workspace, _case_id, _sample, **kwargs):
             self.assertTrue(kwargs["confirmed"])
-            kwargs["progress"]({"stage": "validation", "status": "started", "message": "Проверка", "data": {}})
-            kwargs["progress"]({"stage": "validation", "status": "completed", "message": "Готово", "data": {}})
+            kwargs["progress"]({"stage": "validation", "status": "started", "message": "Validating", "data": {}})
+            kwargs["progress"]({"stage": "validation", "status": "completed", "message": "Completed", "data": {}})
             return {"run": {"run_id": "RUN-TEST", "status": "completed", "runtime": "native", "returncode": 0}, "card": {"pdf_path": "unused"}}
 
         mocked_run.side_effect = fake_run
@@ -60,7 +60,7 @@ class CliTests(WorkspaceTestCase):
     def test_missing_case_returns_clean_error(self):
         code, _, error = self.invoke("status", "DOES-NOT-EXIST")
         self.assertEqual(code, 2)
-        self.assertIn("Кейс не найден", error)
+        self.assertIn("Case not found", error)
 
     def test_missing_external_tool_is_actionable(self):
         self.create_case("CASE-TOOL")
@@ -68,4 +68,4 @@ class CliTests(WorkspaceTestCase):
         self.workspace.config["tools"]["capa"] = "definitely-not-a-real-tool-malre-test"
         code, _, error = self.invoke("run-tool", "CASE-TOOL", sample["sha256"], "capa")
         self.assertEqual(code, 2)
-        self.assertIn("не найден", error)
+        self.assertIn("not found", error)

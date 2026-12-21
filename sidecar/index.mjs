@@ -161,7 +161,7 @@ export async function analyzeStream(client, input, options = {}) {
   if (input.sessionID && model && !sameModel(session.model, model)) {
     await client.session.switchModel({ sessionID: session.id, model })
     session.model = model
-    emit({ kind: "event", type: "session.status", time: new Date().toISOString(), text: `Модель изменена пользователем: ${model.providerID}/${model.id} · ${model.variant || "default"}`, tool: "", data: { model } })
+    emit({ kind: "event", type: "session.status", time: new Date().toISOString(), text: `Model changed by user: ${model.providerID}/${model.id} · ${model.variant || "default"}`, tool: "", data: { model } })
   }
   const controller = new AbortController()
   const timeout = setTimeout(() => controller.abort(new Error("OpenCode session timeout; a queued prompt may still exist")), Number(input.timeoutMs || 300_000))
@@ -217,7 +217,7 @@ export async function analyzeStream(client, input, options = {}) {
     }
     if (type === "session.inbox.delivered" && data.inboxID === inboxID) {
       delivered = true
-      emit({ kind: "event", type: "session.status", time: new Date().toISOString(), text: "Сообщение передано модели", tool: "", data: { inboxID } })
+      emit({ kind: "event", type: "session.status", time: new Date().toISOString(), text: "Message delivered to the model", tool: "", data: { inboxID } })
       return false
     }
     if (type === "session.inbox.cancelled" && data.inboxID === inboxID) throw new Error("OpenCode prompt was cancelled")
@@ -270,7 +270,7 @@ export async function analyzeStream(client, input, options = {}) {
       // The prompt has already been admitted. Recover its existing session without
       // submitting it again; OpenCode persists and resumes queued work on restart.
       if (!recovering) {
-        emit({ kind: "event", type: "session.status", time: new Date().toISOString(), text: "Связь с OpenCode прервана; восстанавливаю существующую сессию…", tool: "", data: { recovery: "event-stream", sessionID: session.id } })
+        emit({ kind: "event", type: "session.status", time: new Date().toISOString(), text: "Connection to OpenCode lost; recovering the existing session…", tool: "", data: { recovery: "event-stream", sessionID: session.id } })
       }
       recovering = true
       let recoveredSession
@@ -284,7 +284,7 @@ export async function analyzeStream(client, input, options = {}) {
         await new Promise((resolveDelay) => setTimeout(resolveDelay, retryDelayMs))
         continue
       }
-      emit({ kind: "event", type: "session.status", time: new Date().toISOString(), text: "Связь с OpenCode восстановлена", tool: "", data: { recovery: "event-stream", sessionID: session.id } })
+      emit({ kind: "event", type: "session.status", time: new Date().toISOString(), text: "Connection to OpenCode restored", tool: "", data: { recovery: "event-stream", sessionID: session.id } })
       recovering = false
 
       const busy = Number(recoveredSession.time?.busy || 0)
@@ -344,7 +344,7 @@ export async function analyzeStream(client, input, options = {}) {
     if (controller.signal.aborted && !finished && controller.signal.reason) throw controller.signal.reason
     const message = String(error?.message || error)
     if (message.includes("does not support tools")) {
-      emit({ kind: "event", type: "session.status", time: new Date().toISOString(), text: "Выбранная модель не поддерживает инструменты. Автоматическое переключение отключено; выберите модель с tools.", tool: "", data: { error: "tools_unsupported", automatic_model_switch: false } })
+      emit({ kind: "event", type: "session.status", time: new Date().toISOString(), text: "The selected model does not support tools. Automatic switching is disabled; select a model with tool support.", tool: "", data: { error: "tools_unsupported", automatic_model_switch: false } })
     }
     throw error
   } finally {

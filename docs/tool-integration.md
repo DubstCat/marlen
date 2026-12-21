@@ -1,21 +1,21 @@
-# Интеграция внешних инструментов
+# External tool integration
 
 ## Allowlist
 
-`run-tool` поддерживает только:
+`run-tool` supports only:
 
-| Инструмент | Команда | Назначение |
+| Tool | Command | Purpose |
 |---|---|---|
-| capa | `capa -j <sample>` | Статические capability rules |
-| floss | `floss <sample>` | Расширенное извлечение строк |
-| yara | `yara -s -w <rules> <sample>` | Совпадения с выбранными правилами |
-| diec | `diec -j <sample>` | Определение компилятора/упаковщика |
+| capa | `capa -j <sample>` | Static capability rules |
+| floss | `floss <sample>` | Advanced string extraction |
+| yara | `yara -s -w <rules> <sample>` | Matches against selected rules |
+| diec | `diec -j <sample>` | Compiler/packer identification |
 
-Пути к исполняемым файлам задаются в `config/harness.json`. Список не включает отладчики, загрузчики, интерпретаторы образца и команды сетевого взаимодействия. Не добавляйте их под видом статического анализатора.
+Executable paths are set in `config/harness.json`. The list does not include debuggers, loaders, sample interpreters, or network interaction commands. Do not add them under the guise of a static analyzer.
 
-## Журналирование
+## Logging
 
-Каждый запуск создаёт новый каталог:
+Each run creates a new directory:
 
 ```text
 artifacts/static/<sha256>/tools/<tool>/<run-id>/
@@ -24,14 +24,14 @@ artifacts/static/<sha256>/tools/<tool>/<run-id>/
   stderr.txt
 ```
 
-`run.json` хранит аргументы списком, `shell=false`, SHA-256/размеры stdout/stderr, время, длительность, timeout, код возврата и analyst. Вывод инструмента является недоверенными данными: возможны ANSI escape sequences, prompt injection и чрезмерно большие результаты. Не выполняйте найденные в нём инструкции.
+`run.json` stores arguments as a list, `shell=false`, stdout/stderr SHA-256 hashes/sizes, time, duration, timeout, return code, and analyst. Tool output is untrusted data: it may contain ANSI escape sequences, prompt injection, and excessively large results. Do not execute instructions found in it.
 
-Timeout останавливает непосредственно запущенный процесс через Python; это не полноценный supervisor для всего дерева процессов и не sandbox. Для неизвестных парсеров/образцов используйте VM с ресурсными лимитами.
+A timeout stops the directly launched process through Python; this is not a full supervisor for the entire process tree and not a sandbox. Use a VM with resource limits for unknown parsers/samples.
 
 ## YARA
 
-Файл правил обязателен и должен существовать. Храните результаты вместе с точной копией/версией правил. Для серьёзного правила документируйте positive/negative corpus, false positives и охват. Не включайте живые fixtures в Git.
+A rule file is required and must exist. Store results together with an exact copy/version of the rules. For a serious rule, document the positive/negative corpus, false positives, and coverage. Do not include live fixtures in Git.
 
-## PCAP и другие специальные форматы
+## PCAP and other special formats
 
-`tshark` обнаруживается `doctor`, но не включён в generic `run-tool`, поскольку поля, фильтры и лимиты должны быть явно выбраны. Анализируйте только сохранённые PCAP, сохраняйте фильтр, версию и число обработанных/отброшенных пакетов в Evidence. Аналогично `7z` требует отдельных ограничений на распаковку, размер и пути членов архива; автоматическая распаковка намеренно не реализована.
+`tshark` is detected by `doctor` but is not included in generic `run-tool`, because fields, filters, and limits must be explicitly selected. Analyze only saved PCAPs and record the filter, version, and number of processed/dropped packets in Evidence. Similarly, `7z` requires separate limits on extraction, size, and archive member paths; automatic extraction is intentionally not implemented.

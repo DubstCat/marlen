@@ -34,10 +34,10 @@ func TestParseChatVerdictUpdateRequiresExplicitMarkerAndWholeJSON(t *testing.T) 
 		t.Fatalf("valid update was rejected: matched=%v result=%+v err=%v", matched, result, err)
 	}
 	for _, input := range []string{
-		"обычный ответ",
+		"ordinary response",
 		`{"verdict":"malicious","confidence":"high","reason":"missing marker"}`,
-		"Пояснение:\n" + valid,
-		valid + "\nещё текст",
+		"Explanation:\n" + valid,
+		valid + "\nadditional text",
 		`[{"marlen_action":"update_ai_verdict"}]`,
 	} {
 		if _, matched, err := parseChatVerdictUpdate(input); matched || err != nil {

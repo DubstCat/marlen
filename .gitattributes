@@ -1,2 +1,10 @@
-# gofmt uses LF on every platform, including Windows CI runners.
+# Keep source formatting consistent across Linux and Windows CI runners.
+* text=auto eol=lf
 *.go text eol=lf
+*.py text eol=lf
+*.json text eol=lf
+*.md text eol=lf
+*.csv text eol=lf
+*.ps1 text eol=crlf
+*.pdf binary
+*.docx binary
