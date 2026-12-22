@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "description": "Pinned YARA rule sources used by the REMnux static workflow. Remote archives are verified by SHA-256 before extraction; local sources are read from the app root or the workspace.",
+  "default_sources": ["marlen", "elastic", "community"],
+  "sources": {
+    "marlen": {
+      "name": "MARLEN baseline rules",
+      "kind": "local",
+      "path": "yara/marlen-baseline.yar",
+      "license": "Same as the MARLEN project",
+      "homepage": "",
+      "description": "Small reviewed baseline rules shipped with MARLEN."
+    },
+    "elastic": {
+      "name": "Elastic protections-artifacts",
+      "kind": "remote",
+      "homepage": "https://github.com/elastic/protections-artifacts",
+      "license": "Elastic License 2.0",
+      "commit": "a613e6f8b6db4fdcbad164a85d5b41a56cbc2de1",
+      "url": "https://codeload.github.com/elastic/protections-artifacts/tar.gz/a613e6f8b6db4fdcbad164a85d5b41a56cbc2de1",
+      "archive_kind": "tar.gz",
+      "archive_sha256": "47833dc76524260c077db6bbcb4111ca0e9e8f2c0468791c82ad7d2cc8e59d40",
+      "archive_bytes": 1645970,
+      "strip_components": 1,
+      "rules_root": "yara/rules",
+      "include": ["**/*.yar"],
+      "entrypoints": ["**/*.yar"],
+      "rule_files": 1074,
+      "description": "Actively maintained Windows/Linux/macOS detection rules. High quality, but a match is still only a similarity indicator."
+    },
+    "community": {
+      "name": "Yara-Rules community rules",
+      "kind": "remote",
+      "homepage": "https://github.com/Yara-Rules/rules",
+      "license": "GPL-2.0",
+      "commit": "0f93570194a80d2f2032869055808b0ddcdfb360",
+      "url": "https://codeload.github.com/Yara-Rules/rules/tar.gz/0f93570194a80d2f2032869055808b0ddcdfb360",
+      "archive_kind": "tar.gz",
+      "archive_sha256": "dd9836eb3df65a2fcdb281f74b59e76f2402e99bf3ab6cb81dbaad2eccad484b",
+      "archive_bytes": 1456542,
+      "strip_components": 1,
+      "rules_root": ".",
+      "include": ["**/*.yar", "**/*.yara"],
+      "entrypoints": ["index.yar"],
+      "rule_files": 566,
+      "description": "Classic community rule collection. It is compiled through its index file because individual files are included from there."
+    }
+  }
+}

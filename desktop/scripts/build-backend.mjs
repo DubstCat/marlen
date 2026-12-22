@@ -16,7 +16,7 @@ if (build.status !== 0) throw new Error("go build failed for the MARLEN desktop 
 
 const runtimeEntries = [
   "harness.py", "src", "sidecar", "plugins", "templates", "tools", "yara",
-  "config/harness.json", "Отчёт.docx", "Отчёт.pdf", "Карточка ВПО пустая.docx",
+  "config/harness.json", "config/yara-sources.json", "Отчёт.docx", "Отчёт.pdf", "Карточка ВПО пустая.docx",
 ];
 // Do not exclude directories named "dist": npm packages keep runtime code there.
 const ignored = new Set([".git", "__pycache__", "cases", "logs", "quarantine"]);

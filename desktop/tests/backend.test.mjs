@@ -39,3 +39,8 @@ test("desktop build preserves and validates the sidecar distribution", () => {
   assert.match(buildScript, /dist\/promise\/service\.js/);
   assert.doesNotMatch(buildScript, /ignored = new Set\(\[[^\]]*"dist"/);
 });
+
+test("desktop runtime ships the YARA sources and baseline rules", () => {
+  assert.match(buildScript, /"config\/yara-sources\.json"/);
+  assert.match(buildScript, /"yara"/);
+});

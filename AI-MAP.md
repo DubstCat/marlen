@@ -83,6 +83,8 @@ Environment variables actually read by the code: `MARLEN_WORKSPACE`, `MARLEN_APP
 | `remnux.py` | SSH/SFTP backend, VirtualBox/libvirt lifecycle: `remnux-check`, `remnux-prepare`, `run_dynamic_analysis`, Evidence download, cleanup |
 | `remnux_lock.py` | Interprocess lock (`config/remnux-run.lock`) for all operations that modify the VM |
 | `archive.py` | Password-protected ZIP analysis through REMnux (without host extraction), derived-file registration |
+| `recursive.py` | Recursive static analysis orchestration in REMnux, derived export, YARA package upload and `yara-summary.json` |
+| `yara_rules.py` | YARA sources: pinned downloads (`yara-fetch`), verification, deterministic rule package for REMnux |
 | `ai_python.py` | `ai-python`: source intake from stdin, execution only in REMnux, provenance/result |
 | `jobs.py` | Simple sequential queue for the Python Web UI |
 | `web.py` | Python Web UI (`harness.py ui`): token authentication, endpoints, job invocation |
@@ -90,6 +92,7 @@ Environment variables actually read by the code: `MARLEN_WORKSPACE`, `MARLEN_APP
 | `fonts.py` | Locates a Cyrillic-capable font for PDFs |
 | `assets/remnux_dynamic_runner.py` | **Executes in REMnux**: sandbox user, iptables lockdown, native ELF / PE Speakeasy, strace, tcpdump |
 | `assets/archive_runner.py` | **Executes in REMnux**: ZIP extraction, limits, derived export of PE and OLE/RTF/PDF documents, Inno/PE checks |
+| `assets/recursive_runner.py` | **Executes in REMnux**: recursive workers, declarative unpacking, YARA compile/scan of unpacked nodes |
 | `assets/remnux_ai_python_runner.py` | **Executes in REMnux**: lockdown and execution of AI-authored Python |
 | `assets/web/` | Static files for the Python Web UI (`index.html`, `app.js`, `styles.css`) |
 
@@ -138,8 +141,9 @@ When modifying the UI, change `internal/marlen/static/`, not `src/malware_harnes
 | `tools/render_pdf.py` | Renders PDF pages into a PNG cache for preview |
 | `tools/build_portable.py` | Builds a portable ZIP without cases/samples/secrets |
 | `templates/` | New-case templates (`report.md`, `notes.md`, `evidence.csv`, `iocs.*`, run/derived JSON) |
-| `yara/` | Custom rules + README |
-| `config/harness.json` | Limits, tool allowlist, REMnux/VM settings |
+| `yara/` | Baseline rules (`marlen-baseline.yar`) + README; `yara/vendor/<source>/` holds downloaded pinned rule sets (gitignored, per workspace) |
+| `config/harness.json` | Limits, tool allowlist, REMnux/VM settings, `yara` scan limits |
+| `config/yara-sources.json` | Pinned YARA sources (commit URL + archive SHA-256, license, rules root, entrypoints) |
 | `config/*.local.json`, `config/remnux_known_hosts`, `config/remnux-run.lock`, `config/remnux-preflight.json` | Local/secret/generated files — gitignored |
 | `quarantine/` | Unprocessed incoming files (gitignored) |
 | `cases/<CASE-ID>/` | Case data (gitignored except `cases/README.md`) |
@@ -158,6 +162,7 @@ When modifying the UI, change `internal/marlen/static/`, not `src/malware_harnes
    - `python harness.py triage … --no-card` → `artifacts/static/<sha>/triage.json`, `strings.*`
    - `python harness.py iocs … --no-card` → `auto-iocs.json/.csv`
    - if the original is `.zip` → `archive-remnux` → `assets/archive_runner.py` in the guest
+   - `analyze-remnux` → recursive workers in the guest + YARA: pinned rules are packaged on the host, compiled per source in REMnux and applied to unpacked nodes (archive containers are skipped); results in `recursive-analysis.json` and `yara-summary.json`
    - `Legacy.buildPrompt` builds a compact Evidence prompt
    - `sidecar/index.mjs analyze-stream` → OpenCode session → event stream into the job
    - the response is parsed into `AIResult` → `artifacts/static/<sha>/ai-analysis.json`
@@ -213,6 +218,7 @@ Automatic artifacts ≠ confirmed IOCs. The analyst populates `iocs/`; `artifact
 | Go UI appearance | `internal/marlen/static/{index.html,app.js,styles.css}` |
 | Portable build | `tools/build_portable.py` |
 | Inno/embedded ZIP | `tools/extract_inno_setup.py`, `tools/extract_embedded_zip.py` |
+| YARA rules, sources, scanning | `yara_rules.py`, `config/yara-sources.json`, `assets/recursive_runner.py`, `docs/yara.md` |
 
 ---
 
@@ -227,6 +233,8 @@ Automatic artifacts ≠ confirmed IOCs. The analyst populates `iocs/`; `artifact
 | `card` | `cards.py` + `report_templates.py` |
 | `remnux-check`, `remnux-prepare`, `dynamic-remnux` | `remnux.py` |
 | `archive-remnux` | `archive.py` |
+| `analyze-remnux`, `strategy-remnux` | `recursive.py` + `assets/recursive_runner.py` (includes the YARA scan) |
+| `yara-fetch`, `yara-status` | `yara_rules.py` |
 | `ai-python` | `ai_python.py` |
 | `ui` | `web.py` |
 | `doctor` | `tools.py` |
@@ -299,6 +307,7 @@ Authentication: token in `?token=` on first open → then the `X-Malre-Token` he
 | `tests/test_remnux.py` | REMnux backend without a real VM (fakes) |
 | `tests/test_ai_python.py` | AI Python: limits, provenance, lockdown |
 | `tests/test_archive_derived.py` | ZIP/derived files, downloads, limits |
+| `tests/test_yara_rules.py` | YARA sources, verified fetch, package determinism, output parsing, unpacked-only scanning |
 | `tests/test_inno_setup.py` | synthetic Inno |
 | `tests/test_embedded_zip.py` | offset-based extraction |
 | `internal/marlen/*_test.go` | Go: jobs/stream, paths, plugin, preview, AI-result parsing |
@@ -325,6 +334,7 @@ Authentication: token in `?token=` on first open → then the `X-Malre-Token` he
 |---|---|
 | `workflow.md` | Complete case workflow |
 | `static-analysis.md` | Static triage and artifacts |
+| `yara.md` | YARA sources, unpacked-only scanning, caching, Evidence |
 | `dynamic-analysis.md` | Dynamic execution, limitations, Evidence |
 | `remnux.md` | SSH/VirtualBox backend, lockdown, recovery |
 | `deep-analysis.md` | Deep static analysis (Inno, etc.) |

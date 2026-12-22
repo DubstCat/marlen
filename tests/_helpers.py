@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import shutil
 import stat
 import sys
@@ -9,6 +10,9 @@ from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
+# Tests must resolve app resources from this checkout, not from a running
+# AppImage/desktop environment inherited through MARLEN_APP_ROOT.
+os.environ["MARLEN_APP_ROOT"] = str(PROJECT_ROOT)
 
 from malware_harness.workspace import Workspace  # noqa: E402
 

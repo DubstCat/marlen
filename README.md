@@ -11,6 +11,7 @@ Marlen combines static and dynamic analysis, recursive unpacking, case managemen
 - **Case management and evidence integrity:** immutable original samples, SHA-256 verification, provenance, and chain-of-custody records.
 - **Static and dynamic analysis:** triage, IOC candidates, native ELF execution in REMnux, and Windows PE emulation through Speakeasy.
 - **Recursive unpacking:** bounded processing of archives, documents, scripts, embedded payloads, and installers without host execution.
+- **YARA over unpacked content:** pinned community rule sets (Elastic + Yara-Rules) and a MARLEN baseline, verified by SHA-256, compiled and applied in REMnux to every extracted object; archive containers themselves are skipped.
 - **AI-assisted workflows:** OpenCode integration, granular permissions, optional coordinator-worker analysis, and evidence-linked results.
 - **Reporting:** JSON, Markdown, DOCX, and PDF output with analysis limitations and evidence references.
 - **Cross-platform delivery:** a sandboxed Electron shell, Windows installer, portable packages, Linux AppImage, and automated CI/security checks.
@@ -96,7 +97,7 @@ config/                      # harness settings
 quarantine/                  # unprocessed incoming archives/files
 AI-MAP.md                    # project map for AI agents: files, flows, invariants
 templates/                   # templates for new cases
-yara/                        # custom YARA rules
+yara/                        # baseline YARA rules + downloaded rule sets (vendor/ is gitignored)
 docs/                        # procedures and integrations
 src/                         # CLI implementation
 tests/                       # self-contained tests without malware samples
@@ -123,6 +124,8 @@ Automatic results are stored in `artifacts/static`; the analyst copies only conf
 | `status` | Brief case status |
 | `set-status` | Set the case status to `open`, `in_progress`, `closed`, or `archived` |
 | `verify` | Recheck sample SHA-256 hashes and sizes |
+| `yara-fetch` | Download and verify pinned YARA rule sets into `yara/vendor/` |
+| `yara-status` | Show configured YARA sources and installed rule counts |
 | `doctor` | Check Python, settings, and tool availability |
 | `ui` | Start the local web dashboard with token authentication and a job queue |
 

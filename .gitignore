@@ -66,3 +66,7 @@ logs/
 sidecar/node_modules/
 /marlen
 /marlen.exe
+
+# Third-party YARA rule sets are downloaded per workspace and verified by hash.
+# They are not vendored into Git; see config/yara-sources.json and docs/yara.md.
+yara/vendor/

@@ -23,6 +23,16 @@
     "external_tools_execute_sample": false,
     "allow_remnux_sample_execution": true
   },
+  "yara": {
+    "enabled": true,
+    "sources": [],
+    "max_matches_per_file": 100,
+    "scan_timeout_seconds": 60,
+    "compile_timeout_seconds": 300,
+    "scan_budget_seconds": 300,
+    "max_rule_files": 6000,
+    "max_rules_bytes": 100663296
+  },
   "remnux": {
     "host": "127.0.0.1",
     "port": 2222,

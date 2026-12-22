@@ -14,17 +14,18 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 TARGETS = {"windows-amd64": ("windows", "amd64", "marlen.exe"), "linux-amd64": ("linux", "amd64", "marlen")}
 FILES = [
-    "harness.py", "pyproject.toml", "README.md", "SAFETY.md", "config/unpack-strategies.json",
+    "harness.py", "pyproject.toml", "README.md", "SAFETY.md", "config/unpack-strategies.json", "config/yara-sources.json",
     "Отчёт.docx", "Отчёт.pdf", "Карточка ВПО пустая.docx",
     "sidecar/index.mjs", "sidecar/permissions.mjs", "sidecar/package.json", "sidecar/package-lock.json",
     "plugins/marlen/index.mjs", "tools/render_pdf.py", "tools/extract_inno_setup.py",
-    "installer/Launch-Marlen.ps1", "installer/marlen.ico", "docs/remnux.md", "docs/virustotal.md", "docs/windows-installer.md",
+    "installer/Launch-Marlen.ps1", "installer/marlen.ico", "docs/remnux.md", "docs/virustotal.md", "docs/windows-installer.md", "docs/yara.md",
 ]
-TREES = ["src", "templates"]
+TREES = ["src", "templates", "yara"]
 
 
 def ignore_files(_directory: str, names: list[str]) -> set[str]:
-    return {name for name in names if name == "__pycache__" or name.endswith((".pyc", ".pyo"))}
+    # Downloaded third-party rule sets stay in the workspace, not in the bundle.
+    return {name for name in names if name == "__pycache__" or name == "vendor" or name.endswith((".pyc", ".pyo"))}
 
 
 def copy_application(staging: Path) -> None:

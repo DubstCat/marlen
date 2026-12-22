@@ -195,6 +195,30 @@ class RecursiveAnalysisTests(unittest.TestCase):
         self.assertEqual(result["nodes"][0]["status"], "analysis_error")
         self.assertEqual(result["analysis_errors"][0]["error"], "ERROR: Unsupported Method")
 
+    def test_zip_unsupported_method_falls_back_to_seven_zip(self):
+        payload = b"#!/bin/sh\necho synthetic-recursive-fixture\n"
+        source = self.root / "aes.zip"
+        source.write_bytes(make_zip({"miner.sh": payload}))
+        analyzer = recursive_runner.Analyzer(source, self.artifacts, {"schema_version": 1, "strategies": []}, None)
+        analyzer.started = recursive_runner.utc_now()
+
+        def fake_seven_zip(node):
+            analyzer._add_child(node, payload, "miner.sh", "7z_member")
+            return {"tools": []}
+
+        with (
+            patch.object(recursive_runner, "read_zip_member", side_effect=NotImplementedError("That compression method is not supported")),
+            patch.object(recursive_runner.shutil, "which", side_effect=lambda name: "/usr/bin/7zz" if name == "7zz" else None),
+            patch.object(recursive_runner.Analyzer, "_seven_zip", side_effect=fake_seven_zip),
+        ):
+            result = analyzer.run()
+        root = result["nodes"][0]
+        self.assertTrue(root["analysis"]["seven_zip_fallback"])
+        self.assertEqual(root["analysis"]["errors"][0]["reason"], "NotImplementedError: That compression method is not supported")
+        child = next(node for node in result["nodes"] if node["parent_id"] == root["node_id"])
+        self.assertEqual(child["sha256"], hashlib.sha256(payload).hexdigest())
+        self.assertEqual(child["source"], "7z_member")
+
     def test_high_entropy_pe_without_output_requests_strategy(self):
         data = bytearray(bytes(range(256)) * 16)
         data[:2] = b"MZ"
@@ -364,6 +388,67 @@ class RecursiveOrchestrationTests(WorkspaceTestCase):
         self.assertTrue(any(name.endswith("/candidate.json") for name in connection.sftp_client.files))
         uploaded_config = json.loads(next(value for name, value in connection.sftp_client.files.items() if name.endswith("/config.json")))
         self.assertEqual(uploaded_config["original_name"], "benign-fixture.txt")
+
+    def test_yara_package_is_uploaded_and_summary_is_registered(self):
+        case_dir = self.create_case("CASE-YARA")
+        sample, _ = self.intake_fixture("CASE-YARA")
+        connection = _FakeConnection(sample["sha256"])
+
+        def fake_download(connection, remote_run, output_dir, case_dir, derived_root=None):
+            output_dir.mkdir(parents=True, exist_ok=True)
+            return {
+                "status": "completed",
+                "root_sha256": sample["sha256"],
+                "nodes": [{
+                    "node_id": "n0000",
+                    "sha256": sample["sha256"],
+                    "file_type": {"kind": "powershell"},
+                    "analysis": {"yara": {"status": "matched", "match_count": 1, "matches": [{"namespace": "marlen", "rule": "MARLEN_Test", "tags": [], "strings": []}]}},
+                }],
+                "edges": [],
+                "derived_members": [],
+                "candidate_successes": [],
+                "strategy_attempts": [],
+                "unpack_required": [],
+                "node_count": 1,
+                "edge_count": 0,
+                "yara": {
+                    "enabled": True,
+                    "status": "completed",
+                    "policy": "unpacked_content_only",
+                    "ruleset_sha256": "a" * 64,
+                    "scanned_nodes": 1,
+                    "skipped_archive_nodes": 0,
+                    "match_count": 1,
+                    "matched_rules": [{
+                        "namespace": "marlen",
+                        "rule": "MARLEN_Test",
+                        "tags": [],
+                        "nodes": [{"node_id": "n0000", "name": "fixture", "sha256": sample["sha256"]}],
+                    }],
+                    "sources": [{"id": "marlen", "status": "compiled", "rule_files": 1}],
+                },
+            }
+
+        import malware_harness.recursive as orchestration
+        with patch.object(orchestration, "RemnuxSSH", return_value=connection), patch.object(orchestration, "_download_archive_run", side_effect=fake_download), patch.object(orchestration, "_cleanup_remote", return_value=True):
+            result = run_recursive_analysis(self.workspace, "CASE-YARA", sample["sha256"])
+
+        self.assertTrue(any(name.endswith("/yara-rules.tar.gz") for name in connection.sftp_client.files))
+        uploaded_config = json.loads(next(value for name, value in connection.sftp_client.files.items() if name.endswith("/config.json")))
+        self.assertTrue(uploaded_config["yara"]["enabled"])
+        self.assertEqual(uploaded_config["yara"]["policy"], "unpacked_content_only")
+        self.assertTrue(uploaded_config["yara"]["sources"])
+        static_dir = case_dir / "artifacts" / "static" / sample["sha256"]
+        summary = json.loads(static_dir.joinpath("yara-summary.json").read_text(encoding="utf-8"))
+        self.assertEqual(summary["match_count"], 1)
+        self.assertEqual(summary["matched_rules"][0]["rule"], "MARLEN_Test")
+        self.assertEqual(summary["skipped_archive_nodes"], 0)
+        recursive_summary = json.loads(static_dir.joinpath("recursive-summary.json").read_text(encoding="utf-8"))
+        self.assertEqual(recursive_summary["yara"]["match_count"], 1)
+        manifest = json.loads(case_dir.joinpath("case.json").read_text(encoding="utf-8"))
+        self.assertEqual(manifest["samples"][0]["analyses"]["yara_analysis"]["match_count"], 1)
+        self.assertEqual(result["yara"]["ruleset_sha256"], "a" * 64)
 
 
 class FileTypeRoutingTests(unittest.TestCase):

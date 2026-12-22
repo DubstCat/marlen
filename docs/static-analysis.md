@@ -23,6 +23,10 @@ Limits are set in `config/harness.json` or with flags. Increase file/string limi
 - The overlay is calculated from the maximum end of valid raw sections by the built-in parser; certificates and nonstandard layouts require separate verification.
 - A YARA-family match is similarity to a rule, not confirmed attribution.
 
+## YARA over unpacked content
+
+The recursive REMnux analysis (`analyze-remnux`, used by the UI pipeline) compiles the configured rule sets and scans every extracted node. Archive containers are opened first (password `infected` by default) and are deliberately not scanned themselves; only the unpacked objects are. Matches, matched strings, per-source compile status and the rule-set hash are saved in `yara-summary.json`, `recursive-analysis.json` and `case.json`, and are passed to the AI as similarity indicators. See [yara.md](yara.md).
+
 ## PE with `pefile`
 
 The optional package adds imphash, imports, and exports. The limits are 512 DLLs and 4096 imported functions, and 4096 exports. `*_truncated` flags must be taken into account. A `pefile` error does not hide the baseline parsing results and is recorded in JSON.

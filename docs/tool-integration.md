@@ -32,6 +32,8 @@ A timeout stops the directly launched process through Python; this is not a full
 
 A rule file is required and must exist. Store results together with an exact copy/version of the rules. For a serious rule, document the positive/negative corpus, false positives, and coverage. Do not include live fixtures in Git.
 
+The analysis workflow also runs YARA automatically in REMnux against **unpacked content**: pinned rule sets are fetched with `yara-fetch`, verified by SHA-256, compiled per source and applied to every extracted node while archive containers themselves are skipped. See [yara.md](yara.md) for sources, configuration, caching and the `yara-summary.json` Evidence.
+
 ## PCAP and other special formats
 
 `tshark` is detected by `doctor` but is not included in generic `run-tool`, because fields, filters, and limits must be explicitly selected. Analyze only saved PCAPs and record the filter, version, and number of processed/dropped packets in Evidence. Similarly, `7z` requires separate limits on extraction, size, and archive member paths; automatic extraction is intentionally not implemented.
