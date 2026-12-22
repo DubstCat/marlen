@@ -42,7 +42,7 @@ def main() -> int:
         "PYTHONDONTWRITEBYTECODE": "1",
         "LD_LIBRARY_PATH": str(runtime / "python" / "lib") + os.pathsep + os.environ.get("LD_LIBRARY_PATH", ""),
     }
-    run([str(python), "-c", "import docx, fitz, paramiko, reportlab; print('Python runtime imports OK')"], env=environment, stdout=subprocess.PIPE)
+    run([str(python), "-c", "import docx, paramiko, pymupdf, reportlab; print('Python runtime imports OK')"], env=environment, stdout=subprocess.PIPE)
     node = shutil.which("node")
     if not node:
         raise SystemExit("Node.js is required for the sidecar syntax smoke")

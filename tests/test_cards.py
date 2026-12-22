@@ -45,7 +45,7 @@ class SampleCardTests(WorkspaceTestCase):
         self.assertTrue(pdf.is_file())
         self.assertTrue(pdf.read_bytes().startswith(b"%PDF"))
         self.assertGreater(pdf.stat().st_size, 1000)
-        import fitz
+        import pymupdf as fitz
         malicious_pdf = fitz.open(pdf)
         self.assertGreater(malicious_pdf[0].rect.width, malicious_pdf[0].rect.height)
         self.assertIn("File Report", markdown.read_text(encoding="utf-8"))
@@ -287,7 +287,7 @@ class SampleCardTests(WorkspaceTestCase):
         self.assertEqual(document.tables[4].rows[2].cells[1].text, narrative["network_interaction"])
         self.assertEqual(document.tables[5].rows[2].cells[1].text, narrative["obfuscation"])
         self.assertEqual(document.tables[5].rows[4].cells[1].text, narrative["encryption"])
-        import fitz
+        import pymupdf as fitz
         pdf = fitz.open(Path(result["output_dir"]) / "Карточка ВПО.pdf")
         text = "\n".join(page.get_text() for page in pdf)
         self.assertIn("WScript.Shell", text)
@@ -348,7 +348,7 @@ class SampleCardTests(WorkspaceTestCase):
                 document_text += "\n" + "\n".join(cell.text for table in document.tables[1:] for row in table.rows for cell in row.cells)
                 self.assertIn(narrative["base"], document_text)
                 self.assertIn(narrative["obfuscation"], document_text)
-                import fitz
+                import pymupdf as fitz
                 pdf = fitz.open(Path(result["output_dir"]) / "Отчёт.pdf")
                 self.assertGreaterEqual(len(pdf), 1)
                 self.assertTrue(pdf[0].get_images(full=True))
@@ -387,7 +387,7 @@ class SampleCardTests(WorkspaceTestCase):
             verdict="legitimate",
             confidence="high",
         )
-        import fitz
+        import pymupdf as fitz
         pdf = fitz.open(Path(result["output_dir"]) / "Отчёт.pdf")
         self.assertNotIn("Энтропия", "\n".join(page.get_text() for page in pdf))
         from docx import Document
@@ -403,7 +403,7 @@ class SampleCardTests(WorkspaceTestCase):
         result = generate_sample_card(self.workspace, "CASE-STALE-NARRATIVE", sample["sha256"], verdict="legitimate")
         self.assertFalse(result["card"]["report_narrative_present"])
         self.assertNotIn("base", result["card"]["deep_analysis"])
-        import fitz
+        import pymupdf as fitz
         pdf = fitz.open(Path(result["output_dir"]) / "Отчёт.pdf")
         self.assertEqual(len(pdf), 1)
 

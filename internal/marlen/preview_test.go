@@ -9,7 +9,7 @@ import (
 )
 
 func TestRenderPDFPreview(t *testing.T) {
-	if err := exec.Command("python", "-c", "import fitz").Run(); err != nil {
+	if err := exec.Command("python", "-c", "import pymupdf").Run(); err != nil {
 		t.Skip("PyMuPDF is not installed")
 	}
 	root, err := filepath.Abs(filepath.Join("..", ".."))

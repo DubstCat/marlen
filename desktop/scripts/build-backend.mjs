@@ -130,10 +130,11 @@ async function bundleCleanPython(pythonInfo) {
 
   const sourcePython = process.env.MARLEN_DESKTOP_PYTHON || path.join(projectRoot, ".venv", "bin", "python");
   const requirementsResult = run(sourcePython, ["-c", [
-    "import json, tomllib",
-    "data = tomllib.load(open('pyproject.toml', 'rb'))",
-    "extras = data['project']['optional-dependencies']",
-    "print(json.dumps([item for name in ('pe', 'remnux', 'report', 'docx') for item in extras[name]]))",
+    "import json, re",
+    "text = open('pyproject.toml', encoding='utf-8').read()",
+    "names = ('pe', 'remnux', 'report', 'docx')",
+    "blocks = [re.search(r'(?m)^' + name + r' = \\[(.*?)\\]', text).group(1) for name in names]",
+    "print(json.dumps([item for block in blocks for item in re.findall(r'\"([^\"]+)\"', block)]))",
   ].join("; ")], { timeout: 60_000 });
   const requirements = JSON.parse(requirementsResult.stdout);
   const sitePackages = path.join(stdlibTarget, "site-packages");
@@ -144,7 +145,7 @@ async function bundleCleanPython(pythonInfo) {
   ], { stdio: "inherit", timeout: 1_800_000 });
   await rm(path.join(sitePackages, "bin"), { recursive: true, force: true });
   const targetPython = path.join(pythonTarget, "bin", "python");
-  run(targetPython, ["-c", "import docx, fitz, paramiko, reportlab; print('clean Python runtime imports OK')"], {
+  run(targetPython, ["-c", "import docx, paramiko, pymupdf, reportlab; print('clean Python runtime imports OK')"], {
     env: pythonEnvironment(pythonTarget),
     timeout: 120_000,
   });

@@ -110,7 +110,8 @@ func TestTrySubmitChatIsAtomicAndRebindsLegacySession(t *testing.T) {
 }
 
 func TestConcurrentChatRunsWhilePipelineIsBlocked(t *testing.T) {
-	manager := NewJobManager(t.TempDir())
+	root := t.TempDir()
+	manager := NewJobManager(root)
 	started := make(chan struct{})
 	release := make(chan struct{})
 	finished := make(chan struct{})
@@ -126,7 +127,7 @@ func TestConcurrentChatRunsWhilePipelineIsBlocked(t *testing.T) {
 		t.Fatal("pipeline did not start")
 	}
 	chatRan := make(chan struct{})
-	manager.SubmitConcurrent("chat", "chat", "CASE-001", "abc", func(*Job) (any, error) {
+	chatJob := manager.SubmitConcurrent("chat", "chat", "CASE-001", "abc", func(*Job) (any, error) {
 		close(chatRan)
 		return nil, nil
 	})
@@ -140,6 +141,9 @@ func TestConcurrentChatRunsWhilePipelineIsBlocked(t *testing.T) {
 	select {
 	case <-finished:
 		waitForJobState(t, manager, job.ID, "completed")
+		waitForJobState(t, manager, chatJob.ID, "completed")
+		waitForJobRecord(t, root, job.ID)
+		waitForJobRecord(t, root, chatJob.ID)
 	case <-time.After(2 * time.Second):
 		t.Fatal("pipeline did not finish")
 	}
@@ -191,6 +195,27 @@ func TestAddEventKeepsLatestTerminalEvents(t *testing.T) {
 	if stored.Events[len(stored.Events)-1].Type != "analysis.report.completed" || stored.Events[len(stored.Events)-2].Type != "session.execution.succeeded" {
 		t.Fatalf("terminal events were lost: %+v", stored.Events[len(stored.Events)-2:])
 	}
+}
+
+func waitForJobRecord(t *testing.T, root, id string) {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		data, err := os.ReadFile(filepath.Join(root, "logs", "go-ui-jobs.jsonl"))
+		if err == nil {
+			for _, line := range strings.Split(string(data), "\n") {
+				var record struct {
+					Event string `json:"event"`
+					Job   *Job   `json:"job"`
+				}
+				if json.Unmarshal([]byte(line), &record) == nil && record.Event == "job_completed" && record.Job != nil && record.Job.ID == id {
+					return
+				}
+			}
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatalf("job %s completion was not durably recorded", id)
 }
 
 func waitForJobState(t *testing.T, manager *JobManager, id, state string) {

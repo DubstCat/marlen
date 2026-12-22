@@ -10,7 +10,7 @@ Windows intentionally retains the lightweight browser-based frontend and native 
 - CPython 3.13.9 with `pe`, `remnux`, `report`, and `docx` dependencies from the shared `packaging/runtime-constraints.txt`;
 - lightweight PyMuPDF 1.x without the 2.x layout/ONNX stack; pip, setuptools and other build-only tools are removed after staging;
 - Node.js 22.24.0 and production `sidecar/node_modules` without TypeScript sources, declarations or maps;
-- OpenCode CLI 1.19.6 and `@opencode/plugin` 2.4.4 from the committed plugin lockfile;
+- OpenCode CLI 1.19.6 and `@opencode/plugin` 2.6.7 from the committed plugin lockfile;
 - root-level `Launch-Marlen.ps1`, application icon and `runtime-provenance.json`.
 
 Secrets, cases, samples, logs, quarantine, `remnux.local.json`, `virustotal.local.json`, `attribution.local.json`, host keys, preflight and downloaded YARA vendor rules are not included. Python/Node/OpenCode are downloaded only during the build and verified against SHA-256. Users do not need to perform a dependency bootstrap.

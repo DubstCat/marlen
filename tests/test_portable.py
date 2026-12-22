@@ -44,7 +44,7 @@ class InstallerTests(unittest.TestCase):
             self.assertEqual(len(runtime["sha256"]), 64)
             int(runtime["sha256"], 16)
         self.assertEqual(fetch_windows_dependencies.OPENCODE_VERSION, "1.19.6")
-        self.assertEqual(fetch_windows_dependencies.PLUGIN_VERSION, "2.4.4")
+        self.assertEqual(fetch_windows_dependencies.PLUGIN_VERSION, "2.6.7")
 
     def test_installer_is_per_user_and_has_no_install_mode_dialog(self):
         script = (ROOT / "installer" / "marlen.iss").read_text(encoding="utf-8")

@@ -109,7 +109,7 @@ class WebInterfaceTests(WorkspaceTestCase):
         self.assertEqual(pdf["headers"]["X-Frame-Options"], "SAMEORIGIN")
         self.assertIn("frame-ancestors 'self'", pdf["headers"]["Content-Security-Policy"])
         self.assertTrue(pdf["body"].startswith(b"%PDF"))
-        import fitz
+        import pymupdf as fitz
         benign_pdf = fitz.open(stream=pdf["body"], filetype="pdf")
         self.assertEqual(len(benign_pdf), 1)
         self.assertLess(benign_pdf[0].rect.width, benign_pdf[0].rect.height)

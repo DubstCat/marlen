@@ -31,7 +31,7 @@ try {
     $powerShellPath = (Get-Command "powershell.exe" -ErrorAction Stop).Source
     $commonArguments = @("--workspace", ('"{0}"' -f $env:MARLEN_WORKSPACE), "--port", "0", "--no-browser")
 
-    & (Join-Path $stagingPath "runtime\python\python.exe") -c "import paramiko, reportlab, fitz, docx; print('python runtime OK')"
+    & (Join-Path $stagingPath "runtime\python\python.exe") -c "import paramiko, reportlab, pymupdf, docx; print('python runtime OK')"
     if ($LASTEXITCODE -ne 0) { throw "Bundled Python import smoke failed" }
     & (Join-Path $stagingPath "runtime\node\node.exe") --version
     if ($LASTEXITCODE -ne 0) { throw "Bundled Node smoke failed" }

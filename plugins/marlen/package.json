@@ -4,6 +4,9 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@opencode/plugin": "2.4.4"
+    "@opencode/plugin": "2.6.7"
+  },
+  "overrides": {
+    "tar": "8.1.9"
   }
 }

@@ -19,14 +19,14 @@ jobs:
     timeout-minutes: 90
     steps:
       - name: Checkout
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
       - name: Setup Go
-        uses: actions/setup-go@d35c59abb061a8f3c997dbb4f07c0c39441b02d6
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
         with:
           go-version: "1.25.x"
           cache-dependency-path: go.mod
       - name: Setup Python
-        uses: actions/setup-python@a26af69be951a213d495a4c3e4f3d4b53fbb0b27
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: "3.13.9"
           cache: pip
@@ -34,7 +34,7 @@ jobs:
             pyproject.toml
             packaging/runtime-constraints.txt
       - name: Setup Node.js
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6821e1b
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with:
           node-version: "22.24.0"
           cache: npm
@@ -97,14 +97,14 @@ jobs:
       MARLEN_DESKTOP_PYTHON: python
     steps:
       - name: Checkout
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
       - name: Setup Go
-        uses: actions/setup-go@d35c59abb061a8f3c997dbb4f07c0c39441b02d6
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
         with:
           go-version: "1.25.x"
           cache-dependency-path: go.mod
       - name: Setup Python
-        uses: actions/setup-python@a26af69be951a213d495a4c3e4f3d4b53fbb0b27
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: "3.13.9"
           cache: pip
@@ -112,7 +112,7 @@ jobs:
             pyproject.toml
             packaging/runtime-constraints.txt
       - name: Setup Node.js
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6821e1b
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with:
           node-version: "22.24.0"
           cache: npm

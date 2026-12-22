@@ -46,7 +46,7 @@ RUNTIMES = {
     },
 }
 OPENCODE_VERSION = "1.19.6"
-PLUGIN_VERSION = "2.4.4"
+PLUGIN_VERSION = "2.6.7"
 
 
 def download(url: str, sha256: str, destination: Path) -> None:

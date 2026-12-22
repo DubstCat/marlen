@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import io
 import lzma
+import os
 from pathlib import Path
 import tarfile
 import tempfile
@@ -49,7 +50,8 @@ class DebianPackageTests(unittest.TestCase):
         self.assertIn("opt/MARLEN/marlen", entries)
         self.assertIn("opt/MARLEN/resources/runtime/bin/marlen", entries)
         self.assertIn("usr/share/applications/marlen.desktop", entries)
-        self.assertTrue(entries["opt/MARLEN/marlen"].mode & 0o111)
+        if os.name != "nt":
+            self.assertTrue(entries["opt/MARLEN/marlen"].mode & 0o111)
         self.assertTrue(entries["usr/bin/marlen"].issym())
         self.assertEqual(entries["usr/bin/marlen"].linkname, "/opt/MARLEN/marlen")
         for name, member in entries.items():

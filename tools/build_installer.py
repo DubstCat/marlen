@@ -15,7 +15,7 @@ import shutil
 import subprocess
 import sys
 import time
-import tomllib
+
 
 ROOT = Path(__file__).resolve().parents[1]
 DIST = ROOT / "dist"
@@ -27,7 +27,11 @@ def run(command: list[str], *, timeout: int = 3600, cwd: Path = ROOT) -> None:
 
 def application_version() -> str:
     desktop = json.loads((ROOT / "desktop" / "package.json").read_text(encoding="utf-8"))["version"]
-    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+    project_text = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    project_match = re.search(r'^version = "([^"]+)"$', project_text, re.MULTILINE)
+    if not project_match:
+        raise RuntimeError("Project version was not found")
+    project = project_match.group(1)
     package_source = (ROOT / "src" / "malware_harness" / "__init__.py").read_text(encoding="utf-8")
     match = re.search(r'^__version__ = "([^"]+)"$', package_source, re.MULTILINE)
     if not match:
