@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -31,6 +32,20 @@ func TestUIPreferencesUseUserConfigHome(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(appRoot, "config", name)); !os.IsNotExist(err) {
 			t.Fatalf("preference leaked into app root: %s", name)
 		}
+	}
+}
+
+func TestLanguageInstructionFollowsPreferences(t *testing.T) {
+	appRoot := t.TempDir()
+	t.Setenv("MARLEN_CONFIG_HOME", t.TempDir())
+	if got := languageInstruction(appRoot); !strings.Contains(got, "русском") {
+		t.Fatalf("default language should be Russian: %q", got)
+	}
+	if err := saveUIPreferences(appRoot, UIPreferences{Theme: "light", Language: "en"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := languageInstruction(appRoot); !strings.Contains(got, "in English") {
+		t.Fatalf("English preference was not applied: %q", got)
 	}
 }
 

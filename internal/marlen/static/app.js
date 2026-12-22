@@ -126,6 +126,8 @@ function applyLanguage(language) {
   }
   if (state.overview?.workspace) $("#workspace-path").textContent = state.overview.workspace;
   if (state.reportPreview) $("#report-page-label").textContent = `${state.reportPreview.pageCount} ${t("страниц")}`;
+  renderModelPicker();
+  renderVariantPicker();
 }
 
 function applyTheme(theme) {
@@ -1284,7 +1286,7 @@ async function sendChat(sha) {
 function showDeleteCase(caseID, title = "") {
   if (!caseID) return;
   $("#delete-case-id").value = caseID;
-  $("#delete-case-title").textContent = title && title !== caseID ? `${title} · ${caseID}` : caseID;
+  $("#delete-case-title").textContent = title && title !== caseID ? `${t(title)} · ${caseID}` : caseID;
   $("#delete-case-confirmation").value = "";
   $("#delete-case-dialog").showModal();
   $("#delete-case-confirmation").focus();

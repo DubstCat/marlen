@@ -60,6 +60,8 @@ On subsequent runs, the matcher applies a strategy to matching nodes at any dept
 
 `marlen_unpack` does not execute arbitrary code. If a new algorithm is needed, the existing `marlen_python` is used: the permission is applied according to the mode, network lockdown is mandatory, and execution is possible only in REMnux. There is no host self-modification or host execution fallback.
 
+Each `marlen_python` call runs in a fresh ephemeral REMnux sandbox, so scripts must be self-contained and cannot rely on files left by a previous call. When a downloaded derived artifact is recorded in `archive-analysis.json` (`derived_members` with `downloaded=true`, `sha256`, and `local_path`) or `recursive-analysis.json` (`nodes` with `output_path`, `sha256`, and `local_path`), the model can pass its full SHA-256 as `sample_sha256` to `marlen_python` and target that artifact directly instead of re-extracting it from the root container. Permission validation and the harness verify that the derived SHA-256 belongs to the current case Evidence and that the local file matches its recorded hash and size; `marlen_unpack` remains limited to the registered original sample. Keep runs focused, batch related checks, and stop after 2–3 targeted failures to report the unresolved format/key as a limitation rather than brute-forcing.
+
 ## CLI
 
 ```powershell

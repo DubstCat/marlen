@@ -20,7 +20,7 @@ from malware_harness.ai_python import (
 )
 from malware_harness.cli import main
 from malware_harness.remnux_lock import remnux_run_lock
-from malware_harness.util import HarnessError, load_json
+from malware_harness.util import HarnessError, load_json, write_json
 
 
 class RecordingWriter(io.BytesIO):
@@ -97,6 +97,44 @@ class AIPythonTests(WorkspaceTestCase):
         self.create_case()
         sample, _ = self.intake_fixture()
         return sample
+
+    def prepare_derived_sample(self):
+        parent = self.prepare_sample()
+        case_dir = self.workspace.case_path("CASE-TEST")
+        data = b"harmless synthetic derived AI input\n"
+        digest = hashlib.sha256(data).hexdigest()
+        derived_path = (
+            case_dir
+            / "artifacts"
+            / "static"
+            / parent["sha256"]
+            / "recursive"
+            / "run"
+            / "derived"
+            / "derived-000001.bin"
+        )
+        derived_path.parent.mkdir(parents=True, exist_ok=True)
+        derived_path.write_bytes(data)
+        record = {
+            "sha256": digest,
+            "size": len(data),
+            "local_path": derived_path.relative_to(case_dir).as_posix(),
+            "output_path": "derived/derived-000001.bin",
+            "downloaded": True,
+        }
+        evidence_path = (
+            case_dir / "artifacts" / "static" / parent["sha256"] / "recursive-analysis.json"
+        )
+        write_json(
+            evidence_path,
+            {
+                "case_id": "CASE-TEST",
+                "root_sha256": parent["sha256"],
+                "derived_members": [record],
+                "nodes": [],
+            },
+        )
+        return parent, record, derived_path, evidence_path
 
     def execute(self, connection, sample, source=b"print('SYNTHETIC_AI_OUTPUT')\n", **result_overrides):
         def download(_connection, remote_run, _output_dir, _case_dir, _max_file, _max_total):
@@ -194,6 +232,54 @@ class AIPythonTests(WorkspaceTestCase):
         self.assertEqual(len(stored["ai_python_runs"]), 1)
         self.assertIn("ai_python_completed", (case_dir / "logs" / "events.jsonl").read_text(encoding="utf-8"))
         self.assertEqual(load_json(case_dir / result["local_result_path"])["status"], "completed")
+
+    def test_derived_run_uses_verified_artifact_and_books_against_parent_original(self):
+        parent, derived, derived_path, _ = self.prepare_derived_sample()
+        connection = FakeConnection()
+        result, _ = self.execute(connection, derived)
+        case_dir = self.workspace.case_path("CASE-TEST")
+
+        self.assertEqual(result["status"], "completed")
+        self.assertEqual(result["sample_sha256"], derived["sha256"])
+        self.assertEqual(result["derived_sha256"], derived["sha256"])
+        self.assertEqual(result["parent_sha256"], parent["sha256"])
+        uploaded_sample = connection.fake_sftp.files[
+            f"/var/tmp/malre-runs/{result['run_id']}/input/sample.bin"
+        ]
+        self.assertEqual(uploaded_sample, derived_path.read_bytes())
+
+        provenance = load_json(case_dir / result["provenance_path"])
+        self.assertTrue(provenance["derived"])
+        self.assertEqual(provenance["sample_sha256"], derived["sha256"])
+        self.assertEqual(provenance["derived_sha256"], derived["sha256"])
+        self.assertEqual(provenance["parent_sha256"], parent["sha256"])
+        self.assertEqual(provenance["sample_stored_path"], derived["local_path"])
+
+        manifest = load_json(case_dir / "case.json")
+        self.assertEqual(len(manifest["samples"]), 1)
+        self.assertEqual(manifest["samples"][0]["sha256"], parent["sha256"])
+        run_reference = manifest["samples"][0]["ai_python_runs"][0]
+        self.assertEqual(run_reference["derived_sha256"], derived["sha256"])
+        self.assertEqual(
+            manifest["samples"][0]["analyses"]["ai_python"]["derived_sha256"],
+            derived["sha256"],
+        )
+        self.assertTrue(self.workspace.verify("CASE-TEST")["ok"])
+        self.assertEqual(self.workspace.verify("CASE-TEST")["sample_count"], 1)
+
+    def test_derived_run_rejects_integrity_mismatch_before_ssh(self):
+        _, derived, derived_path, _ = self.prepare_derived_sample()
+        derived_path.write_bytes(b"tampered synthetic derived AI input\n")
+        with patch("malware_harness.ai_python.RemnuxSSH") as ssh:
+            with self.assertRaises(HarnessError):
+                run_ai_python(
+                    self.workspace,
+                    "CASE-TEST",
+                    derived["sha256"],
+                    b"print('never executed')\n",
+                    confirmed=True,
+                )
+            ssh.assert_not_called()
 
     def test_controller_failure_still_cleans_up_and_returns_failure_json_data(self):
         sample = self.prepare_sample()

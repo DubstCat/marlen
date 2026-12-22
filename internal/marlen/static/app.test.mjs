@@ -90,6 +90,7 @@ test("RU/EN translation is reversible and does not alter unknown evidence text",
   assert.equal(translateExact("en", "Проверяю SHA-256 в VirusTotal"), "Checking SHA-256 in VirusTotal")
   assert.equal(translateExact("en", "Анализы — user supplied sample name"), "Анализы — user supplied sample name")
   assert.equal(translateExact("ru", "Анализы"), "Анализы")
+  assert.match(source, /delete-case-title.*\$\{t\(title\)\}/)
 })
 
 test("analysis cards translate UI labels without changing untrusted content", () => {

@@ -27,6 +27,38 @@ func TestParseAIResultRejectsInvalid(t *testing.T) {
 	}
 }
 
+func TestPromptDocumentsDerivedArtifactsAndPythonLimits(t *testing.T) {
+	root := t.TempDir()
+	caseID := "CASE-PROMPT-RULES"
+	sha := strings.Repeat("d", 64)
+	caseDir := filepath.Join(root, "cases", caseID)
+	staticDir := filepath.Join(caseDir, "artifacts", "static", sha)
+	if err := os.MkdirAll(staticDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	manifest := map[string]any{"schema_version": 1, "case_id": caseID, "samples": []any{map[string]any{"sha256": sha, "original_name": "container.zip", "size": 1, "analyses": map[string]any{}}}}
+	encoded, _ := json.Marshal(manifest)
+	if err := os.WriteFile(filepath.Join(caseDir, "case.json"), encoded, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	prompt, _, err := (&Legacy{Root: root}).buildPrompt(caseID, sha)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, expected := range []string{
+		"only when they are actually configured and exposed",
+		"full sha256 as sample_sha256",
+		"marlen_unpack targets the registered original sample",
+		"fresh, ephemeral, network-locked REMnux sandbox",
+		"After 2–3 targeted attempts fail",
+		"make bounded attempts to statically unpack",
+	} {
+		if !strings.Contains(prompt, expected) {
+			t.Fatalf("prompt is missing %q", expected)
+		}
+	}
+}
+
 func TestParseChatVerdictUpdateRequiresExplicitMarkerAndWholeJSON(t *testing.T) {
 	valid := `{"marlen_action":"update_ai_verdict","verdict":"malicious","confidence":"high","reason":"code-backed evidence"}`
 	result, matched, err := parseChatVerdictUpdate("```json\n" + valid + "\n```")

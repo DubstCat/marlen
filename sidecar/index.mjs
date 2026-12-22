@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto"
 import { resolve } from "node:path"
 import { fileURLToPath } from "node:url"
+import { readFile } from "node:fs/promises"
 import { OpenCode } from "@opencode/client"
 import { Service } from "@opencode/client/service"
 import { normalizePermissionMode, sessionPermissions, workerPermissions } from "./permissions.mjs"
@@ -353,7 +354,22 @@ export async function analyzeStream(client, input, options = {}) {
   }
 }
 
-async function replyPermission(client, input) {
+export async function derivedSampleAllowed(directory, caseID, rootSHA256, derivedSHA256) {
+  if (!/^[A-Za-z0-9_.-]{1,64}$/.test(String(caseID)) || !/^[a-f0-9]{64}$/i.test(String(rootSHA256)) || !/^[a-f0-9]{64}$/i.test(String(derivedSHA256))) return false
+  for (const name of ["recursive-analysis.json", "archive-analysis.json"]) {
+    try {
+      const evidencePath = resolve(directory, "cases", caseID, "artifacts", "static", rootSHA256, name)
+      const evidence = JSON.parse(await readFile(evidencePath, "utf8"))
+      const records = [...(evidence.derived_members || []), ...(evidence.nodes || [])]
+      if (records.some((item) => item?.sha256 === derivedSHA256 && typeof item?.local_path === "string" && item.local_path)) return true
+    } catch (error) {
+      if (error?.code !== "ENOENT") return false
+    }
+  }
+  return false
+}
+
+export async function replyPermission(client, input) {
   if (!input.sessionID || !input.requestID || !input.directory || !input.sampleSHA256) throw new Error("sessionID, requestID, directory and sampleSHA256 are required")
   if (!['once', 'reject'].includes(input.decision)) throw new Error("Only once/reject permission decisions are allowed")
   const session = await client.session.get({ sessionID: String(input.sessionID) })
@@ -365,8 +381,12 @@ async function replyPermission(client, input) {
   if (!["marlen_python_approve", "marlen_unpack_approve"].includes(permission.action) && !mcpAction) {
     throw new Error("Permission action is not allowed by MARLEN")
   }
-  if (["marlen_python_approve", "marlen_unpack_approve"].includes(permission.action) && (permission.metadata?.case_id !== input.caseID || permission.metadata?.sample_sha256 !== input.sampleSHA256)) {
-    throw new Error("Permission request does not match this MARLEN sample")
+  if (["marlen_python_approve", "marlen_unpack_approve"].includes(permission.action) && permission.metadata?.case_id !== input.caseID) {
+    throw new Error("Permission request does not match this MARLEN case")
+  }
+  if (["marlen_python_approve", "marlen_unpack_approve"].includes(permission.action) && permission.metadata?.sample_sha256 !== input.sampleSHA256) {
+    const allowed = permission.action === "marlen_python_approve" && await derivedSampleAllowed(input.directory, input.caseID, input.sampleSHA256, permission.metadata?.sample_sha256)
+    if (!allowed) throw new Error("Permission request does not match this MARLEN sample")
   }
   await client.permission.reply({ sessionID: session.id, requestID: permission.id, decision: input.decision })
   return { replied: true, requestID: permission.id, decision: input.decision }

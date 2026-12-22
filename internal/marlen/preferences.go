@@ -31,6 +31,13 @@ func loadUIPreferences(appRoot string) UIPreferences {
 	return preferences
 }
 
+func languageInstruction(appRoot string) string {
+	if loadUIPreferences(appRoot).Language == "en" {
+		return "LANGUAGE REQUIREMENT: Write all human-readable output in English. Keep technical identifiers, hashes, paths, and code unchanged."
+	}
+	return "LANGUAGE REQUIREMENT: Все текстовые ответы и человекочитаемые поля пиши на русском языке. Технические идентификаторы, хеши, пути и код не изменяй."
+}
+
 func saveUIPreferences(appRoot string, preferences UIPreferences) error {
 	if preferences.Theme != "dark" && preferences.Theme != "light" {
 		return errors.New("theme must be light or dark")
@@ -39,7 +46,7 @@ func saveUIPreferences(appRoot string, preferences UIPreferences) error {
 		preferences.Language = "ru"
 	}
 	if preferences.Language != "ru" && preferences.Language != "en" {
-		return errors.New("language должен быть ru или en")
+		return errors.New("language must be ru or en")
 	}
 	return writeJSONAtomic(marlenConfigPath(appRoot, "ui.local.json"), preferences)
 }

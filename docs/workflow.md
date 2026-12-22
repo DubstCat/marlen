@@ -33,7 +33,16 @@ Choose a route based on the type:
 - archive: inventory and member hashes, followed by separate intake of derivatives;
 - PCAP/logs: stored records only, noting losses and filters.
 
-Use REA/Ghidra/IDA/REMnux as needed. Preserve Evidence IDs, versions, and limitations. Pseudocode is not the original source code.
+Use REA/Ghidra/IDA/REMnux as needed. Preserve Evidence IDs, versions, and limitations. Pseudocode is not the original source code. If static REA/Ghidra tools are not configured or exposed, state that limitation instead of claiming they were used.
+
+### AI-Assisted Unpacking and Custom Python
+
+Review `ARCHIVE ANALYSIS` and `RECURSIVE STATIC ANALYSIS` Evidence before retrying extraction. Downloaded derived artifacts are listed with their full `sha256` and `local_path` (`downloaded=true` for archive members; `output_path` for recursive nodes). For a packed/installer/nested container, make bounded static unpack attempts when Evidence shows `unpack_required`, `needs_strategy`, or a nested payload, then base the verdict on the most substantive extracted object or record the concrete blocker.
+
+- `marlen_unpack` validates declarative strategies (`slice`, `xor`, `not`, `reverse`, `base64`, `hex`, `zlib`, `deflate`, `gzip`, `bzip2`, `xz`, `lzma`, `rc4`) against the registered original sample and requires explicit output validation; successful strategies enter the local learned library.
+- Custom decoding uses `marlen_python` in REMnux only, with session approval and mandatory network lockdown. To analyze a downloaded derived artifact directly, pass its full `sha256` as `sample_sha256` instead of re-extracting the outer container. `marlen_unpack` does not target derived artifacts.
+- Each `marlen_python` call runs in a fresh ephemeral sandbox: the working directory and files do not persist between calls. Write self-contained scripts, batch related checks, and return concise findings and hashes. `stdout`/`stderr` are capped at 64 KiB each; optional structured JSON at `MARLEN_RESULT_PATH` is capped at 1 MiB.
+- Avoid duplicate scripts and brute-force parameter sweeps. After 2–3 targeted attempts fail or a format/key remains unresolved, stop and record the exact blocker and limitation.
 
 ## 5. Dynamic Verification
 

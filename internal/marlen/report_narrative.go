@@ -51,7 +51,7 @@ TASK: Based on the current analysis session, write the content of the final file
 Return ONLY one JSON object without Markdown and without a verdict. Required string keys: %s.
 
 Content requirements:
-- Write all narrative values in English.
+- Use the language selected by the user for all narrative values.
 - sample_type: 1–2 sentences about the specific format, runtime/framework, and purpose of the object. Do not repeat the term "malware", an unsupported family name, hashes, size, or container name; those identifiers already appear elsewhere in the report.
 - development_tools: describe the compiler, framework, runtime, and language only to the extent confirmed by evidence; identify an unknown source language as unknown.
 - base: a coherent, substantive paragraph about the main algorithm, including methods, commands, inputs/outputs, and significant offsets/tokens when present in the evidence. Do not merely restate the verdict.
@@ -63,6 +63,7 @@ Content requirements:
 - For ASP.NET/web-shell/RCE, describe process creation, the command source, stdout reading, HttpResponse.Write/End, and the absence of HTTP command parameters when confirmed by IL.
 - Do not repeat the outer archive as the final payload when the primary object has been extracted. Do not add generic discussion, recommendations, or Markdown within values.
 `, standaloneContext, analysis.Result.Verdict, analysis.Result.Confidence, strings.Join(reportNarrativeKeys, ", "))
+	prompt += "\n\n" + languageInstruction(l.AppRoot)
 	if emit != nil {
 		emit(AIStreamEvent{Time: time.Now().UTC().Format(time.RFC3339), Type: "analysis.report.narrative.started", Text: "Completing the report with the analysis results…"})
 		defer func() {

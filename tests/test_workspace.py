@@ -1,16 +1,62 @@
 from __future__ import annotations
 
+import hashlib
 import os
 import stat
 from unittest.mock import patch
 
 from _helpers import PROJECT_ROOT, WorkspaceTestCase
 from malware_harness.reporting import build_summary, case_status
-from malware_harness.util import HarnessError, load_json
+from malware_harness.util import HarnessError, load_json, write_json
 from malware_harness.workspace import Workspace
 
 
 class WorkspaceTests(WorkspaceTestCase):
+    def register_derived_fixture(
+        self,
+        parent,
+        *,
+        report_name="recursive-analysis.json",
+        data=b" harmless synthetic derived fixture\n",
+        local_path=None,
+        recorded_sha256=None,
+        recorded_size=None,
+    ):
+        case_dir = self.workspace.case_path("CASE-TEST")
+        if local_path is None:
+            local_path = (
+                f"artifacts/static/{parent['sha256']}/recursive/run/derived/derived-000001.bin"
+                if report_name == "recursive-analysis.json"
+                else f"artifacts/static/{parent['sha256']}/archive/derived/derived-000001.bin"
+            )
+        derived_path = (case_dir / local_path).resolve()
+        derived_path.parent.mkdir(parents=True, exist_ok=True)
+        derived_path.write_bytes(data)
+        digest = hashlib.sha256(data).hexdigest()
+        record = {
+            "sha256": recorded_sha256 or digest,
+            "size": len(data) if recorded_size is None else recorded_size,
+            "local_path": local_path,
+            "output_path": "derived/derived-000001.bin",
+            "downloaded": True,
+        }
+        evidence_path = case_dir / "artifacts" / "static" / parent["sha256"] / report_name
+        if report_name == "recursive-analysis.json":
+            evidence = {
+                "case_id": "CASE-TEST",
+                "root_sha256": parent["sha256"],
+                "nodes": [record],
+                "derived_members": [],
+            }
+        else:
+            evidence = {
+                "case_id": "CASE-TEST",
+                "sample_sha256": parent["sha256"],
+                "derived_members": [record],
+            }
+        write_json(evidence_path, evidence)
+        return record, derived_path, evidence_path
+
     def test_case_layout_and_templates(self):
         case_dir = self.create_case()
         for relative in (
@@ -80,6 +126,98 @@ class WorkspaceTests(WorkspaceTestCase):
         self.assertEqual(status["sample_count"], 1)
         with self.assertRaises(HarnessError):
             self.workspace.resolve_sample("CASE-TEST", "abcd")
+
+    def test_derived_resolution_is_opt_in_and_preserves_original_registry(self):
+        self.create_case()
+        parent, _ = self.intake_fixture()
+        record, derived_path, _ = self.register_derived_fixture(parent)
+
+        with self.assertRaises(HarnessError):
+            self.workspace.resolve_sample("CASE-TEST", record["sha256"])
+        resolved, path, _, manifest = self.workspace.resolve_sample(
+            "CASE-TEST", record["sha256"][:16].upper(), allow_derived=True
+        )
+
+        self.assertEqual(path, derived_path)
+        self.assertEqual(resolved["sha256"], record["sha256"])
+        self.assertEqual(resolved["size"], record["size"])
+        self.assertTrue(resolved["derived"])
+        self.assertEqual(resolved["parent_sha256"], parent["sha256"])
+        self.assertEqual(len(manifest["samples"]), 1)
+        self.assertEqual(manifest["samples"][0]["sha256"], parent["sha256"])
+        self.assertTrue(self.workspace.verify("CASE-TEST")["ok"])
+        self.assertEqual(self.workspace.verify("CASE-TEST")["sample_count"], 1)
+
+    def test_archive_derived_member_requires_downloaded_registration(self):
+        self.create_case()
+        parent, _ = self.intake_fixture()
+        record, _, evidence_path = self.register_derived_fixture(parent, report_name="archive-analysis.json")
+        resolved, _, _, _ = self.workspace.resolve_sample(
+            "CASE-TEST", record["sha256"], allow_derived=True
+        )
+        self.assertEqual(resolved["parent_sha256"], parent["sha256"])
+
+        evidence = load_json(evidence_path)
+        evidence["derived_members"][0]["downloaded"] = False
+        write_json(evidence_path, evidence)
+        with self.assertRaises(HarnessError):
+            self.workspace.resolve_sample("CASE-TEST", record["sha256"], allow_derived=True)
+
+    def test_derived_resolution_rejects_hash_size_and_missing_mismatches(self):
+        self.create_case()
+        parent, _ = self.intake_fixture()
+        record, derived_path, evidence_path = self.register_derived_fixture(
+            parent, recorded_sha256="b" * 64
+        )
+        with self.assertRaises(HarnessError):
+            self.workspace.resolve_sample("CASE-TEST", record["sha256"], allow_derived=True)
+
+        record["sha256"] = hashlib.sha256(derived_path.read_bytes()).hexdigest()
+        record["size"] += 1
+        evidence = load_json(evidence_path)
+        evidence["nodes"] = [record]
+        write_json(evidence_path, evidence)
+        with self.assertRaises(HarnessError):
+            self.workspace.resolve_sample("CASE-TEST", record["sha256"], allow_derived=True)
+
+        record["size"] -= 1
+        evidence["nodes"] = [record]
+        write_json(evidence_path, evidence)
+        derived_path.unlink()
+        with self.assertRaises(HarnessError):
+            self.workspace.resolve_sample("CASE-TEST", record["sha256"], allow_derived=True)
+
+    def test_derived_resolution_rejects_unsafe_and_outside_artifact_paths(self):
+        self.create_case()
+        parent, _ = self.intake_fixture()
+        for local_path in ("samples/working/derived.bin", "../../outside-derived.bin"):
+            with self.subTest(local_path=local_path):
+                record, _, _ = self.register_derived_fixture(parent, local_path=local_path)
+                with self.assertRaises(HarnessError):
+                    self.workspace.resolve_sample("CASE-TEST", record["sha256"], allow_derived=True)
+
+    def test_derived_resolution_rejects_ambiguous_artifact_references(self):
+        self.create_case()
+        parent, _ = self.intake_fixture()
+        record, _, evidence_path = self.register_derived_fixture(parent)
+        second_path = (
+            self.workspace.case_path("CASE-TEST")
+            / "artifacts"
+            / "static"
+            / parent["sha256"]
+            / "recursive"
+            / "run"
+            / "derived"
+            / "derived-000002.bin"
+        )
+        second_path.write_bytes(b" harmless synthetic derived fixture\n")
+        second = {**record, "local_path": second_path.relative_to(self.workspace.case_path("CASE-TEST")).as_posix()}
+        evidence = load_json(evidence_path)
+        evidence["nodes"] = [record, second]
+        write_json(evidence_path, evidence)
+
+        with self.assertRaises(HarnessError):
+            self.workspace.resolve_sample("CASE-TEST", record["sha256"], allow_derived=True)
 
     def test_verify_detects_modification(self):
         case_dir = self.create_case()
