@@ -2,6 +2,12 @@ name: installers
 
 on:
   workflow_dispatch:
+    inputs:
+      target:
+        description: Installer target
+        type: choice
+        options: [all, linux, windows]
+        default: all
   push:
     tags:
       - "v*"
@@ -15,6 +21,7 @@ concurrency:
 
 jobs:
   windows-installer:
+    if: github.event_name == 'push' || inputs.target == 'all' || inputs.target == 'windows'
     runs-on: windows-latest
     timeout-minutes: 90
     steps:
@@ -91,6 +98,7 @@ jobs:
           if-no-files-found: error
 
   linux-installers:
+    if: github.event_name == 'push' || inputs.target == 'all' || inputs.target == 'linux'
     runs-on: ubuntu-22.04
     timeout-minutes: 60
     env:

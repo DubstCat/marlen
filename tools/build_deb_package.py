@@ -64,7 +64,7 @@ def _add_tree(archive: tarfile.TarFile, source: Path, prefix: str, epoch: int) -
 
 def _write_tar_xz(path: Path, populate) -> None:
     with lzma.LZMAFile(path, "wb", format=lzma.FORMAT_XZ, preset=6) as compressed:
-        with tarfile.open(fileobj=compressed, mode="w|", format=tarfile.PAX_FORMAT) as archive:
+        with tarfile.open(fileobj=compressed, mode="w|", format=tarfile.GNU_FORMAT) as archive:
             populate(archive)
 
 

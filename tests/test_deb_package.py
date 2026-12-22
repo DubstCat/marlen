@@ -25,6 +25,10 @@ class DebianPackageTests(unittest.TestCase):
         (backend / "marlen").chmod(0o755)
         (self.source / "resources" / "runtime" / "config").mkdir()
         (self.source / "resources" / "runtime" / "config" / "harness.json").write_text("{}\n", encoding="utf-8")
+        long_member = self.source / "resources" / "runtime" / "nested" / ("segment-" * 18) / "long-rule-name.yar"
+        long_member.parent.mkdir(parents=True)
+        long_member.write_text("rule synthetic { condition: true }\n", encoding="utf-8")
+        self.long_member_name = "opt/MARLEN/" + long_member.relative_to(self.source).as_posix()
         self.icon = self.root / "marlen.svg"
         self.icon.write_text("<svg xmlns='http://www.w3.org/2000/svg'/>\n", encoding="utf-8")
 
@@ -49,6 +53,8 @@ class DebianPackageTests(unittest.TestCase):
             entries = {member.name: member for member in archive.getmembers()}
         self.assertIn("opt/MARLEN/marlen", entries)
         self.assertIn("opt/MARLEN/resources/runtime/bin/marlen", entries)
+        self.assertIn(self.long_member_name, entries)
+        self.assertGreater(len(self.long_member_name), 100)
         self.assertIn("usr/share/applications/marlen.desktop", entries)
         if os.name != "nt":
             self.assertTrue(entries["opt/MARLEN/marlen"].mode & 0o111)
