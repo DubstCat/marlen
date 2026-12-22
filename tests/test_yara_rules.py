@@ -179,6 +179,7 @@ class YaraOutputParsingTests(unittest.TestCase):
         self.assertEqual(match["strings"][1]["data"], "https[://]example[.]invalid/payload")
 
 
+@unittest.skipIf(os.name == "nt", "the REMnux guest is Linux; yara/yarac stubs are POSIX shell scripts")
 class AnalyzerYaraIntegrationTests(unittest.TestCase):
     def setUp(self) -> None:
         self.temporary = tempfile.TemporaryDirectory(prefix="marlen-yara-runner-test-")
