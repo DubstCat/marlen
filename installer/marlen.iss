@@ -1,5 +1,7 @@
 #define AppName "MARLEN"
+#ifndef AppVersion
 #define AppVersion "0.4.0"
+#endif
 #define AppPublisher "DubstCat"
 #define AppExeName "marlen.exe"
 #define Launcher "Launch-Marlen.ps1"
@@ -14,7 +16,7 @@ DefaultDirName={localappdata}\Programs\MARLEN
 DefaultGroupName=MARLEN
 AllowNoIcons=yes
 OutputDir=..\dist
-OutputBaseFilename=MARLENSetup
+OutputBaseFilename=MARLENSetup-{#AppVersion}
 SetupIconFile=marlen.ico
 UninstallDisplayIcon={app}\marlen.exe
 Compression=lzma2
@@ -32,7 +34,9 @@ VersionInfoCompany={#AppPublisher}
 VersionInfoDescription={#AppName} Installer
 
 [Files]
-Source: "..\dist\marlen-windows-amd64\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\dist\marlen-windows-amd64\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "installer\Launch-Marlen.ps1,installer\marlen.ico"
+Source: "..\dist\marlen-windows-amd64\installer\Launch-Marlen.ps1"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\dist\marlen-windows-amd64\installer\marlen.ico"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\MARLEN"; Filename: "powershell.exe"; Parameters: "-NoLogo -NoProfile -ExecutionPolicy Bypass -File ""{app}\{#Launcher}"""; WorkingDir: "{app}"; IconFilename: "{app}\marlen.ico"

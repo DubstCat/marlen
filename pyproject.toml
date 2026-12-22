@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "malware-re-harness"
-version = "0.3.0"
+version = "0.4.0"
 description = "Case management, static/dynamic analysis and local web UI for malware reverse engineering"
 requires-python = ">=3.10"
 dependencies = []
@@ -12,7 +12,7 @@ dependencies = []
 [project.optional-dependencies]
 pe = ["pefile>=2023.2.7"]
 remnux = ["paramiko>=3.4"]
-report = ["reportlab>=3.6", "PyMuPDF>=1.24"]
+report = ["reportlab>=3.6", "PyMuPDF>=1.24,<2"]
 docx = ["python-docx>=1.0"]
 dev = ["ruff==0.17.7"]
 

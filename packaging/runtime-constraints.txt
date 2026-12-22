@@ -1,0 +1,17 @@
+# Production Python dependency constraints shared by Linux and Windows installers.
+# Keep PyMuPDF on the lightweight 1.x line: 2.x pulls the optional layout/ONNX stack.
+bcrypt==5.1.0
+cffi==2.1.1
+charset-normalizer==3.5.3
+cryptography==51.0.1
+invoke==3.0.3
+lxml==6.2.1
+paramiko==5.1.0
+pefile==2024.8.26
+pillow==13.0.0
+pycparser==3.12
+PyMuPDF==1.28.2
+PyNaCl==1.6.2
+python-docx==1.2.0
+reportlab==5.1.3
+typing_extensions==4.16.0

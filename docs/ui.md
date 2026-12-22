@@ -2,7 +2,7 @@
 
 ## Running
 
-Two modes are available: Go Web UI through a browser (`go run ./cmd/marlen --no-browser`) and Electron desktop (`npm --prefix desktop start`). Electron uses the same Go backend on a random loopback port, a sandboxed renderer, and a separate AppImage through `npm --prefix desktop run build:appimage`.
+Two modes are available: Go Web UI through a browser (`go run ./cmd/marlen --no-browser`) and Electron desktop (`npm --prefix desktop start`). Electron uses the same Go backend on a random loopback port, a sandboxed renderer, and separate Linux AppImage/deb packages through `python tools/build_installer.py --target linux` (`build:appimage` remains available for AppImage-only builds).
 
 ## Running
 

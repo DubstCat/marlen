@@ -29,7 +29,9 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
           cache: pip
-          cache-dependency-path: pyproject.toml
+          cache-dependency-path: |
+            pyproject.toml
+            packaging/runtime-constraints.txt
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
@@ -49,7 +51,9 @@ jobs:
         with:
           python-version: "3.13"
           cache: pip
-          cache-dependency-path: pyproject.toml
+          cache-dependency-path: |
+            pyproject.toml
+            packaging/runtime-constraints.txt
       - name: Install static-check dependencies
         run: |
           python -m pip install --upgrade pip
@@ -80,7 +84,9 @@ jobs:
         with:
           python-version: "3.13"
           cache: pip
-          cache-dependency-path: pyproject.toml
+          cache-dependency-path: |
+            pyproject.toml
+            packaging/runtime-constraints.txt
       - name: Install PDF preview dependencies
         run: |
           python -m pip install --upgrade pip
@@ -119,6 +125,7 @@ jobs:
           cache-dependency-path: |
             sidecar/package-lock.json
             desktop/package-lock.json
+            plugins/marlen/package-lock.json
       - name: Install sidecar dependencies
         run: npm ci --prefix sidecar
       - name: Install desktop dependencies

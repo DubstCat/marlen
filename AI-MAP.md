@@ -59,7 +59,9 @@ Local disk:
 | OpenCode bridge | `sidecar/index.mjs` | CLI protocol: JSON on stdin, one of the commands `models` / `analyze-stream` / `permission-reply` |
 | OpenCode plugin | `plugins/marlen/index.mjs` | template copied by Go at startup to `<workspace>/.opencode/plugins/marlen/` |
 | Portable build | `tools/build_portable.py` | places the ZIP in `dist/` |
+| Native installers | `tools/build_installer.py --target linux|windows` | Linux AppImage/deb or Windows Inno Setup; shared `packaging/` contract |
 | PR CI / DevSecOps | `.github/workflows/ci.yml`, `codeql.yml` | Python/Go/JS matrix, Ruff, CodeQL, Gitleaks, Trivy; see `docs/devops.md` |
+| Installer releases | `.github/workflows/installers.yml` | native Windows/Ubuntu jobs, silent install/runtime smoke, checksums |
 
 Environment variables actually read by the code: `MARLEN_WORKSPACE`, `MARLEN_APP_ROOT`, `MARLEN_PYTHON`, `MARLEN_NODE`, `MARLEN_REMNUX_PASSWORD`, `MARLEN_ARCHIVE_PASSWORD`, `MARLEN_FONT_REGULAR`/`MARLEN_FONT_BOLD`.
 `MARLEN_*` in the code is a historical prefix; do not change it without a reason.
@@ -123,7 +125,11 @@ When modifying the UI, change `internal/marlen/static/`, not `src/malware_harnes
 | File | Purpose |
 |---|---|
 | `desktop/main.cjs` | Electron wrapper: starts the Go backend on an available loopback port and opens a sandboxed BrowserWindow |
-| `desktop/scripts/build-backend.mjs` | Builds the Go backend and prepares runtime resources/AppImage, including Python and the sidecar |
+| `desktop/scripts/build-backend.mjs` | Builds the Go backend and stages cached, clean production runtime resources/AppImage, including Python and the sidecar |
+| `tools/build_installer.py` | Single native installer entry point, version alignment, checksums and manifests |
+| `tools/build_deb_package.py` | Deterministic Debian ar/tar/xz builder without FPM/Ruby |
+| `packaging/runtime-manifest.json` | Shared application file contract for desktop and portable builds |
+| `packaging/runtime-constraints.txt` | Shared production Python dependency versions (lightweight PyMuPDF 1.x) |
 | `sidecar/index.mjs` | Official `@opencode/client`: model listing, streaming analysis, responses to permission requests; redacts secrets in output |
 | `sidecar/package.json` | `@opencode/client` dependency; installed with `npm ci --prefix sidecar` |
 | `plugins/marlen/index.mjs` | OpenCode plugin: `marlen` agent, REMnux tools, and offer-only `marlen_dynamic_analysis` for the confirmation button in chat |
@@ -216,7 +222,8 @@ Automatic artifacts ≠ confirmed IOCs. The analyst populates `iocs/`; `artifact
 | Prompt and AI response parsing | `internal/marlen/legacy.go::buildPrompt/parseAIResult` |
 | OpenCode SDK bridge | `sidecar/index.mjs`, `legacy.go::runSidecar*` |
 | Go UI appearance | `internal/marlen/static/{index.html,app.js,styles.css}` |
-| Portable build | `tools/build_portable.py` |
+| Portable build / installer contents | `tools/build_installer.py`, `packaging/runtime-manifest.json`, `packaging/runtime-constraints.txt`, `desktop/scripts/build-backend.mjs` |
+| Debian package | `tools/build_deb_package.py`, `tests/test_deb_package.py` |
 | Inno/embedded ZIP | `tools/extract_inno_setup.py`, `tools/extract_embedded_zip.py` |
 | YARA rules, sources, scanning | `yara_rules.py`, `config/yara-sources.json`, `assets/recursive_runner.py`, `docs/yara.md` |
 
@@ -309,6 +316,8 @@ Authentication: token in `?token=` on first open → then the `X-Malre-Token` he
 | `tests/test_archive_derived.py` | ZIP/derived files, downloads, limits |
 | `tests/test_yara_rules.py` | YARA sources, verified fetch, package determinism, output parsing, unpacked-only scanning |
 | `tests/test_inno_setup.py` | synthetic Inno |
+| `tests/test_portable.py` | Runtime pins, shared manifest, Windows installer/launcher invariants |
+| `tests/test_deb_package.py` | Deterministic Debian ar/control/data archives, modes, traversal and secret rejection |
 | `tests/test_embedded_zip.py` | offset-based extraction |
 | `internal/marlen/*_test.go` | Go: jobs/stream, paths, plugin, preview, AI-result parsing |
 
@@ -346,6 +355,8 @@ Authentication: token in `?token=` on first open → then the `X-Malre-Token` he
 | `rea.md` | REA for deep static analysis |
 | `tool-integration.md` | External static analyzers |
 | `host-safety.md` | Working-host hygiene |
+| `windows-installer.md` | Native per-user Windows installer and smoke tests |
+| `linux-installer.md` | AppImage/deb installation and build |
 | `../README.md` | Overview, quick start, structure |
 | `../SAFETY.md` | Mandatory safety rules |
 

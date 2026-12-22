@@ -1,5 +1,7 @@
 param(
-    [string]$Staging = "dist/marlen-windows-amd64"
+    [string]$Staging = "dist/marlen-windows-amd64",
+    [switch]$UseLauncher,
+    [switch]$ValidateStartMenuShortcut
 )
 
 $ErrorActionPreference = "Stop"
@@ -25,6 +27,10 @@ try {
     $env:PYTHONUTF8 = "1"
     $env:PATH = (Join-Path $stagingPath "runtime\opencode\node_modules\.bin") + ";" + (Join-Path $stagingPath "runtime\node") + ";" + $env:PATH
 
+    $launcherPath = Join-Path $stagingPath "Launch-Marlen.ps1"
+    $powerShellPath = (Get-Command "powershell.exe" -ErrorAction Stop).Source
+    $commonArguments = @("--workspace", ('"{0}"' -f $env:MARLEN_WORKSPACE), "--port", "0", "--no-browser")
+
     & (Join-Path $stagingPath "runtime\python\python.exe") -c "import paramiko, reportlab, fitz, docx; print('python runtime OK')"
     if ($LASTEXITCODE -ne 0) { throw "Bundled Python import smoke failed" }
     & (Join-Path $stagingPath "runtime\node\node.exe") --version
@@ -32,7 +38,42 @@ try {
     & (Join-Path $stagingPath "runtime\opencode\node_modules\.bin\opencode.cmd") --version
     if ($LASTEXITCODE -ne 0) { throw "Bundled OpenCode smoke failed" }
 
-    $server = Start-Process -FilePath (Join-Path $stagingPath "marlen.exe") -ArgumentList @("--app-root", $stagingPath, "--workspace", $env:MARLEN_WORKSPACE, "--port", "0", "--no-browser") -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
+    if ($ValidateStartMenuShortcut) {
+        $programsPath = [Environment]::GetFolderPath("Programs")
+        $shortcutPath = Join-Path $programsPath "MARLEN\MARLEN.lnk"
+        if (-not (Test-Path $shortcutPath -PathType Leaf)) { throw "Start Menu shortcut not found: $shortcutPath" }
+        $shell = New-Object -ComObject WScript.Shell
+        $shortcut = $shell.CreateShortcut($shortcutPath)
+        if (-not [string]::Equals($shortcut.TargetPath, $powerShellPath, [StringComparison]::OrdinalIgnoreCase)) {
+            throw "Unexpected Start Menu shortcut target: $($shortcut.TargetPath)"
+        }
+        $expectedArguments = '-NoLogo -NoProfile -ExecutionPolicy Bypass -File "{0}"' -f $launcherPath
+        if (-not [string]::Equals($shortcut.Arguments, $expectedArguments, [StringComparison]::OrdinalIgnoreCase)) {
+            throw "Unexpected Start Menu shortcut arguments: $($shortcut.Arguments)"
+        }
+    }
+
+    if ($UseLauncher) {
+        if (-not (Test-Path $launcherPath -PathType Leaf)) { throw "Installed launcher not found: $launcherPath" }
+        $executable = $powerShellPath
+        $launchArguments = @("-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ('"{0}"' -f $launcherPath)) + $commonArguments
+    } else {
+        $executable = Join-Path $stagingPath "marlen.exe"
+        $launchArguments = @("--app-root", ('"{0}"' -f $stagingPath)) + $commonArguments
+    }
+
+    $previousLocalAppData = $env:LOCALAPPDATA
+    $previousUserProfile = $env:USERPROFILE
+    try {
+        if ($UseLauncher) {
+            $env:LOCALAPPDATA = Join-Path $work "localappdata"
+            $env:USERPROFILE = Join-Path $work "profile"
+        }
+        $server = Start-Process -FilePath $executable -ArgumentList $launchArguments -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
+    } finally {
+        $env:LOCALAPPDATA = $previousLocalAppData
+        $env:USERPROFILE = $previousUserProfile
+    }
     $url = $null
     for ($attempt = 0; $attempt -lt 60 -and -not $url; $attempt++) {
         Start-Sleep -Milliseconds 500
@@ -56,11 +97,18 @@ try {
     foreach ($name in @("remnux.local.json", "attribution.local.json", "virustotal.local.json")) {
         if (Test-Path (Join-Path $stagingPath "config/$name")) { throw "Secret file leaked into install tree: $name" }
     }
-    Write-Output "Installer smoke passed: Python, Node, OpenCode, HTTP, theme and secret exclusion"
+    $launchKind = if ($UseLauncher) { "PowerShell launcher" } else { "marlen.exe" }
+    Write-Output "Installer smoke passed ($launchKind): Python, Node, OpenCode, HTTP, theme and secret exclusion"
     $success = $true
 }
 finally {
-    if ($server -and -not $server.HasExited) { Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue }
+    if ($server -and -not $server.HasExited) {
+        if ($UseLauncher) {
+            & taskkill.exe /PID $server.Id /T /F 2>$null | Out-Null
+        } else {
+            Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue
+        }
+    }
     if ($success -and (Test-Path $work)) { Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue }
     if (-not $success) { Write-Output "Smoke logs retained at $work" }
 }

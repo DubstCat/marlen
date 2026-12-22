@@ -1,5 +1,8 @@
 appId: marlen
 productName: MARLEN
+compression: normal
+npmRebuild: false
+asar: true
 directories:
   output: dist
 files:
@@ -20,11 +23,16 @@ extraResources:
       - "!config/remnux-preflight.json"
       - "!**/*.log"
       - "!**/*.pyc"
+      - "!**/*.egg-info{,/**}"
       - "!**/__pycache__{,/**}"
       - "!**/.git{,/**}"
+      - "!yara/vendor{,/**}"
 linux:
-  target: AppImage
+  target:
+    - target: AppImage
+      arch: [x64]
   category: Security
   icon: assets/marlen.svg
   executableName: marlen
+  artifactName: MARLEN-${version}-${arch}.${ext}
   syncDesktopName: true

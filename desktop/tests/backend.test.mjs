@@ -5,6 +5,8 @@ import { readFileSync } from "node:fs";
 const main = readFileSync(new URL("../main.cjs", import.meta.url), "utf8");
 const builder = readFileSync(new URL("../electron-builder.yml", import.meta.url), "utf8");
 const buildScript = readFileSync(new URL("../scripts/build-backend.mjs", import.meta.url), "utf8");
+const packageJSON = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+const runtimeManifest = JSON.parse(readFileSync(new URL("../../packaging/runtime-manifest.json", import.meta.url), "utf8"));
 
 test("desktop renderer is sandboxed and does not expose Node", () => {
   assert.match(main, /nodeIntegration: false/);
@@ -41,6 +43,25 @@ test("desktop build preserves and validates the sidecar distribution", () => {
 });
 
 test("desktop runtime ships the YARA sources and baseline rules", () => {
-  assert.match(buildScript, /"config\/yara-sources\.json"/);
-  assert.match(buildScript, /"yara"/);
+  assert.ok(runtimeManifest.files.includes("config/yara-sources.json"));
+  assert.ok(runtimeManifest.files.includes("config/unpack-strategies.json"));
+  assert.ok(runtimeManifest.trees.includes("yara"));
+});
+
+test("desktop build uses clean production dependencies and skips unchanged staging", () => {
+  assert.match(buildScript, /--no-compile/);
+  assert.match(buildScript, /first === "site-packages"/);
+  assert.match(buildScript, /productionNodeFilter/);
+  assert.match(buildScript, /-trimpath/);
+  assert.match(buildScript, /skipping staging/);
+  assert.match(buildScript, /onnxruntime/);
+  assert.match(builder, /npmRebuild: false/);
+});
+
+test("one Linux package command produces AppImage and deterministic deb", () => {
+  assert.equal(packageJSON.version, "0.4.0");
+  assert.match(packageJSON.scripts["build:installers"], /npm run package:installers/);
+  assert.match(packageJSON.scripts["package:installers"], /electron-builder --linux AppImage/);
+  assert.match(packageJSON.scripts["package:installers"], /build_deb_package\.py/);
+  assert.match(builder, /!yara\/vendor/);
 });

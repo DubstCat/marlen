@@ -32,13 +32,13 @@ The dashboard provides case and sample management, chat-centric analysis, a job 
 
 Dynamic analysis always requires separate user confirmation. A model may offer the dynamic-analysis action in chat, but cannot approve or start execution itself. See [docs/ui.md](docs/ui.md), [docs/go-ai.md](docs/go-ai.md), and [docs/cards.md](docs/cards.md) for workflow and reporting details.
 
-### Electron desktop
+### Electron desktop and Linux installers
 
-The native shell over the same Go/Python backend is started with `npm --prefix desktop start` (after `npm --prefix desktop ci`). It uses a sandboxed BrowserWindow, a loopback-only backend, and does not expose Node/FS/shell APIs. The AppImage for Omarchy is built with `npm --prefix desktop run build:appimage`; the artifact is created in `desktop/dist/`. See `desktop/README.md` for details.
+The Linux shell over the same Go/Python backend is started with `npm --prefix desktop start` (after `npm --prefix desktop ci`). It uses a sandboxed BrowserWindow, a loopback-only backend, and does not expose Node/FS/shell APIs. Build both Linux packages with `python tools/build_installer.py --target linux`: an AppImage and a native `.deb` are created in `desktop/dist/`. See [docs/linux-installer.md](docs/linux-installer.md) and `desktop/README.md`.
 
 ### Windows installer
 
-`MARLENSetup.exe` installs a per-user program with shortcuts, bundled Python/Node/OpenCode, and a first-run setup wizard for the light/dark theme, workspace, and REMnux. System Python/Node installations are not required. Builds run in GitHub Actions on a `v*` tag or manually; the artifact contains the installer, SHA-256, a portable ZIP, and runtime provenance. See [docs/windows-installer.md](docs/windows-installer.md) for details.
+`MARLENSetup-<version>.exe` installs a per-user program with shortcuts, bundled Python/Node/OpenCode, and a first-run setup wizard for the light/dark theme, workspace, and REMnux. System Python/Node installations are not required. Build it on Windows with `python tools/build_installer.py --target windows`, or use the native Windows job in GitHub Actions on a `v*` tag/manual run. The artifact contains the versioned installer, SHA-256 and runtime provenance. See [docs/windows-installer.md](docs/windows-installer.md).
 
 ### Portable Windows/Linux
 
@@ -97,6 +97,9 @@ config/                      # harness settings
 quarantine/                  # unprocessed incoming archives/files
 AI-MAP.md                    # project map for AI agents: files, flows, invariants
 templates/                   # templates for new cases
+packaging/                   # shared runtime manifest and production Python constraints
+desktop/                     # Linux Electron shell and AppImage/deb staging
+installer/                   # native per-user Windows Inno Setup definition
 yara/                        # baseline YARA rules + downloaded rule sets (vendor/ is gitignored)
 docs/                        # procedures and integrations
 src/                         # CLI implementation

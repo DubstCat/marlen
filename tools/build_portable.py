@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 import os
 import shutil
 import subprocess
@@ -13,36 +14,40 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 TARGETS = {"windows-amd64": ("windows", "amd64", "marlen.exe"), "linux-amd64": ("linux", "amd64", "marlen")}
-FILES = [
-    "harness.py", "pyproject.toml", "README.md", "SAFETY.md", "config/unpack-strategies.json", "config/yara-sources.json",
-    "Отчёт.docx", "Отчёт.pdf", "Карточка ВПО пустая.docx",
-    "sidecar/index.mjs", "sidecar/permissions.mjs", "sidecar/package.json", "sidecar/package-lock.json",
-    "plugins/marlen/index.mjs", "tools/render_pdf.py", "tools/extract_inno_setup.py",
-    "installer/Launch-Marlen.ps1", "installer/marlen.ico", "docs/remnux.md", "docs/virustotal.md", "docs/windows-installer.md", "docs/yara.md",
-]
-TREES = ["src", "templates", "yara"]
+RUNTIME_MANIFEST = ROOT / "packaging" / "runtime-manifest.json"
 
 
-def ignore_files(_directory: str, names: list[str]) -> set[str]:
-    # Downloaded third-party rule sets stay in the workspace, not in the bundle.
-    return {name for name in names if name == "__pycache__" or name == "vendor" or name.endswith((".pyc", ".pyo"))}
+def load_runtime_manifest() -> dict:
+    data = json.loads(RUNTIME_MANIFEST.read_text(encoding="utf-8"))
+    if data.get("schema_version") != 1:
+        raise RuntimeError("Unsupported runtime manifest schema")
+    return data
 
 
 def copy_application(staging: Path) -> None:
-    for relative in FILES:
+    manifest = load_runtime_manifest()
+    for relative in [*manifest["files"], *manifest.get("portable_files", [])]:
         source = ROOT / relative
         if not source.is_file():
             raise FileNotFoundError(f"Required application resource is missing: {source}")
-        destination = staging / relative
+        destination_relative = "config/harness.example.json" if relative == "config/harness.json" else relative
+        destination = staging / destination_relative
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(source, destination)
-    for relative in TREES:
+    for relative in manifest["trees"]:
         shutil.copytree(ROOT / relative, staging / relative, ignore=ignore_files, dirs_exist_ok=True)
-    example = ROOT / "config" / "harness.json"
-    if example.is_file():
-        destination = staging / "config" / "harness.example.json"
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(example, destination)
+
+
+def ignore_files(directory: str, names: list[str]) -> set[str]:
+    ignored = {
+        name for name in names
+        if name == "__pycache__" or name == ".git" or name == "vendor"
+        or name.endswith((".pyc", ".pyo", ".egg-info", ".map", ".tsbuildinfo", ".d.ts", ".d.mts", ".d.cts"))
+    }
+    # Production Node runtime does not need Effect TypeScript sources or AI docs.
+    if Path(directory).name == "effect":
+        ignored.update(name for name in names if name in {"src", "ai-docs", "AGENTS.md", "CLAUDE.md"})
+    return ignored
 
 
 def write_launch_notes(staging: Path, target: str, node_modules_included: bool) -> None:
@@ -101,7 +106,7 @@ def build(target: str, output: Path, no_node_modules: bool) -> Path:
     staging.mkdir(parents=True)
     copy_application(staging)
     env = {**os.environ, "GOOS": goos, "GOARCH": goarch, "CGO_ENABLED": "0"}
-    subprocess.run(["go", "build", "-trimpath", "-o", str(staging / executable), "./cmd/marlen"], cwd=ROOT, env=env, check=True)
+    subprocess.run(["go", "build", "-trimpath", "-ldflags", "-s -w", "-o", str(staging / executable), "./cmd/marlen"], cwd=ROOT, env=env, check=True, timeout=900)
     include_node = not no_node_modules and goos == host
     if include_node:
         modules = ROOT / "sidecar" / "node_modules"
@@ -109,7 +114,7 @@ def build(target: str, output: Path, no_node_modules: bool) -> Path:
             raise FileNotFoundError("sidecar/node_modules is missing; run npm ci --prefix sidecar")
         shutil.copytree(modules, staging / "sidecar" / "node_modules", ignore=ignore_files)
     plugin_modules = ROOT / "plugins" / "marlen" / "node_modules"
-    if plugin_modules.is_dir():
+    if include_node and plugin_modules.is_dir():
         shutil.copytree(plugin_modules, staging / "plugins" / "marlen" / "node_modules", ignore=ignore_files)
     write_launch_notes(staging, target, include_node)
     write_checksums(staging)

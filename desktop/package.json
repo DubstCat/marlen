@@ -1,8 +1,9 @@
 {
   "name": "marlen-desktop",
-  "version": "0.1.0",
+  "version": "0.4.0",
   "private": true,
   "description": "Native Electron shell for the MARLEN malware analysis harness",
+  "homepage": "https://github.com/DubstCat/marlen",
   "author": "MARLEN contributors",
   "desktopName": "marlen",
   "main": "main.cjs",
@@ -11,6 +12,8 @@
     "start": "node scripts/build-backend.mjs && electron .",
     "build": "node scripts/build-backend.mjs --bundle-python",
     "build:appimage": "npm run build && electron-builder --linux AppImage --x64 --config electron-builder.yml",
+    "build:installers": "npm run build && npm run package:installers",
+    "package:installers": "electron-builder --linux AppImage --x64 --config electron-builder.yml && python3 ../tools/build_deb_package.py",
     "test": "node --check main.cjs && node --check preload.cjs && node --test tests/*.test.mjs"
   },
   "devDependencies": {

@@ -11,25 +11,12 @@ if (-not $SkipTests) {
     go test ./...
     go vet ./...
     node --check internal/marlen/static/app.js
-    node --test sidecar/permissions.test.mjs
+    npm test --prefix sidecar
 }
 
-if (-not (Test-Path "sidecar/node_modules") -and -not $SkipTests) {
-    npm ci --prefix sidecar
-}
-
-python tools/build_portable.py --target windows-amd64
-python tools/fetch_windows_dependencies.py "dist/marlen-windows-amd64"
-
-$candidates = @(
-    "C:\Program Files (x86)\Inno Setup 6\ISCC.exe",
-    "C:\Program Files\Inno Setup 6\ISCC.exe",
-    "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe"
-)
-$iscc = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
-if (-not $iscc) {
-    throw "Inno Setup 6 is required. Install with: choco install innosetup -y"
-}
-& $iscc "/Qp" "installer/marlen.iss"
-if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed with exit code $LASTEXITCODE" }
-Get-FileHash -Algorithm SHA256 "dist/MARLENSetup.exe"
+# Keep the historical PowerShell entry point as a thin compatibility wrapper.
+# The Python builder is the single implementation used locally and by release CI.
+python tools/build_installer.py --target windows
+if ($LASTEXITCODE -ne 0) { throw "Windows installer build failed with exit code $LASTEXITCODE" }
+$version = (Get-Content "desktop/package.json" | ConvertFrom-Json).version
+Get-FileHash -Algorithm SHA256 "dist/MARLENSetup-$version.exe"

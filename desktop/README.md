@@ -23,15 +23,25 @@ npm --prefix desktop start
 
 `desktop start` rebuilds the Go backend and starts Electron. The window loads the backend URL from its stdout without logging the token.
 
-## Build AppImage
+## Build AppImage and Debian package
 
 ```bash
-npm --prefix desktop run build:appimage
+python tools/build_installer.py --target linux
+# Or, from this directory:
+npm run build:installers
 ```
 
-The artifact is written to `desktop/dist/`. It contains the Go binary, Node sidecar, Python interpreter/stdlib/packages, templates and runtime files, but no cases, logs or local secrets. Build it on Linux with the same architecture as the target; the project `.venv` supplies the Python packages. Node.js and an OpenCode provider configuration remain host prerequisites for AI analysis.
+Artifacts are written to `desktop/dist/`. They contain the Go binary, Node sidecar, clean production Python interpreter/stdlib/packages, templates and runtime files from `packaging/runtime-manifest.json`, but no cases, logs, local secrets or downloaded YARA vendor rules. Build on Linux for the target architecture. The Python environment is installed from `packaging/runtime-constraints.txt`, not copied from the developer `.venv`; `MARLEN_DESKTOP_PYTHON` can select the base Python used for staging. Node.js and an OpenCode provider configuration remain host prerequisites for AI analysis.
 
-Running the AppImage requires FUSE 2 (`fuse2` on Arch/Omarchy). On the first run the desktop shell creates `~/MARLEN` as its workspace and stores writable UI preferences under the Electron user-data directory instead of the read-only AppImage mount. Override defaults with `MARLEN_WORKSPACE`, `MARLEN_PYTHON`, `MARLEN_NODE` or `MARLEN_CONFIG_HOME` if needed.
+Unchanged staging is skipped on repeated builds. To package AppImage/deb again without rebuilding resources:
+
+```bash
+npm run package:installers
+```
+
+The `.deb` is written directly by `tools/build_deb_package.py` using Python's standard library, without FPM/Ruby. `tools/smoke_linux_runtime.py` validates Python imports, sidecar syntax, authenticated loopback HTTP and secret exclusions.
+
+Running the AppImage requires FUSE 2 (`fuse2` on Arch/Omarchy). The `.deb` installs under `/opt/MARLEN` and does not require FUSE. On the first run the desktop shell creates `~/MARLEN` as its workspace and stores writable UI preferences under the Electron user-data directory instead of the read-only application resources. Override defaults with `MARLEN_WORKSPACE`, `MARLEN_PYTHON`, `MARLEN_NODE` or `MARLEN_CONFIG_HOME` if needed.
 
 ## Tests
 

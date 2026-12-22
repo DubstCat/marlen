@@ -14,13 +14,15 @@ import urllib.request
 import zipfile
 
 try:
-    from build_portable import write_checksums
+    from build_portable import make_zip, write_checksums, write_launch_notes
 except ImportError:
     import importlib.util
     spec = importlib.util.spec_from_file_location("build_portable", Path(__file__).with_name("build_portable.py"))
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
+    make_zip = module.make_zip
     write_checksums = module.write_checksums
+    write_launch_notes = module.write_launch_notes
 
 ROOT = Path(__file__).resolve().parents[1]
 RUNTIMES = {
@@ -68,6 +70,28 @@ def run(command: list[str], cwd: Path, timeout: int = 900) -> None:
         print(completed.stdout.strip())
 
 
+def prune_production_runtime(runtime: Path, staging: Path) -> None:
+    """Remove installation/development payloads after all runtime installs finish."""
+    python_dir = runtime / "python"
+    site_packages = python_dir / "Lib" / "site-packages"
+    for name in ("pip", "setuptools", "wheel"):
+        shutil.rmtree(site_packages / name, ignore_errors=True)
+        for metadata in site_packages.glob(f"{name}-*.dist-info"):
+            shutil.rmtree(metadata, ignore_errors=True)
+    (python_dir / "get-pip.py").unlink(missing_ok=True)
+    for root in (python_dir, runtime / "node", runtime / "opencode", staging / "plugins" / "marlen" / "node_modules"):
+        if not root.exists():
+            continue
+        for path in sorted(root.rglob("*"), key=lambda item: len(item.parts), reverse=True):
+            if path.is_file() and (path.suffix in {".pyc", ".map", ".tsbuildinfo"} or path.name.endswith((".d.ts", ".d.mts", ".d.cts"))):
+                path.unlink()
+            elif path.is_dir() and path.name == "__pycache__":
+                shutil.rmtree(path, ignore_errors=True)
+    effect = runtime / "opencode" / "node_modules" / "effect"
+    for name in ("src", "ai-docs"):
+        shutil.rmtree(effect / name, ignore_errors=True)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("staging", type=Path, help="Fresh marlen-windows-amd64 staging directory")
@@ -101,9 +125,12 @@ def main() -> int:
 
     run([str(python_dir / "python.exe"), str(python_dir / "get-pip.py"), "--no-warn-script-location"], staging)
     run([str(python_dir / "python.exe"), "-m", "pip", "install", "--no-warn-script-location", "setuptools>=68", "wheel"], staging)
-    run([str(python_dir / "python.exe"), "-m", "pip", "install", "--no-warn-script-location", ".[pe,remnux,report,docx]"], staging)
-    run([str(node_dir / "npm.cmd"), "install", "--prefix", str(runtime / "opencode"), f"opencode-ai@{OPENCODE_VERSION}", "--no-audit", "--no-fund"], staging)
-    run([str(node_dir / "npm.cmd"), "install", "--prefix", str(staging / "plugins" / "marlen"), f"@opencode/plugin@{PLUGIN_VERSION}", "--no-audit", "--no-fund"], staging)
+    constraints = ROOT / "packaging" / "runtime-constraints.txt"
+    run([
+        str(python_dir / "python.exe"), "-m", "pip", "install", "--no-warn-script-location",
+        "--no-compile", "--only-binary=:all:", "--constraint", str(constraints), ".[pe,remnux,report,docx]",
+    ], staging)
+    run([str(node_dir / "npm.cmd"), "install", "--prefix", str(runtime / "opencode"), f"opencode-ai@{OPENCODE_VERSION}", "--omit=dev", "--no-audit", "--no-fund"], staging)
 
     required = [
         python_dir / "python.exe",
@@ -114,6 +141,7 @@ def main() -> int:
     for path in required:
         if not path.is_file():
             raise RuntimeError(f"Bundled runtime is incomplete: {path}")
+    prune_production_runtime(runtime, staging)
     provenance = {
         "schema_version": 1,
         "python": RUNTIMES["python"],
@@ -122,11 +150,15 @@ def main() -> int:
         "opencode_ai": OPENCODE_VERSION,
         "opencode_plugin": PLUGIN_VERSION,
         "python_extras": ["pe", "remnux", "report", "docx"],
+        "python_constraints_sha256": hashlib.sha256((ROOT / "packaging" / "runtime-constraints.txt").read_bytes()).hexdigest(),
         "build_time_downloads_only": True,
         "secrets_included": False,
     }
     (staging / "runtime-provenance.json").write_text(json.dumps(provenance, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    # The portable archive must describe the same runtime-enriched tree as the installer.
+    write_launch_notes(staging, "windows-amd64", node_modules_included=True)
     write_checksums(staging)
+    make_zip(staging, ROOT / "dist" / "marlen-windows-amd64.zip")
     print(f"Bundled runtimes ready: {staging}")
     return 0
 

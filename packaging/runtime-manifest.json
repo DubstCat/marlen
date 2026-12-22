@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "description": "Single application-runtime file contract shared by the desktop and portable builders. Both builders add platform-matching node_modules and their own runtime executables.",
+  "files": [
+    "harness.py",
+    "pyproject.toml",
+    "README.md",
+    "SAFETY.md",
+    "config/harness.json",
+    "config/unpack-strategies.json",
+    "config/yara-sources.json",
+    "sidecar/index.mjs",
+    "sidecar/permissions.mjs",
+    "sidecar/package.json",
+    "sidecar/package-lock.json",
+    "plugins/marlen/index.mjs",
+    "plugins/marlen/package.json",
+    "plugins/marlen/package-lock.json",
+    "tools/render_pdf.py",
+    "tools/extract_inno_setup.py",
+    "docs/remnux.md",
+    "docs/virustotal.md",
+    "docs/windows-installer.md",
+    "docs/linux-installer.md",
+    "docs/yara.md",
+    "Отчёт.docx",
+    "Отчёт.pdf",
+    "Карточка ВПО пустая.docx"
+  ],
+  "trees": [
+    "src",
+    "templates",
+    "yara"
+  ],
+  "portable_files": [
+    "installer/Launch-Marlen.ps1",
+    "installer/marlen.ico"
+  ]
+}

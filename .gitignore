@@ -64,6 +64,7 @@ logs/
 # Keep OpenCode's own ignore policy; ignore installed dependencies here too.
 .opencode/node_modules/
 sidecar/node_modules/
+plugins/marlen/node_modules/
 /marlen
 /marlen.exe
 
